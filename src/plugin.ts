@@ -6,6 +6,7 @@ import { HTML, JS } from "./assets.generated.ts";
 import { loadConfig } from "./config.ts";
 import { Instance, type Log, type Sink } from "./instance.ts";
 import type { BusEvent } from "./store.ts";
+import type { ControlRequest, TeamAgent } from "./types.ts";
 import { sample, setSampling, toolEvent, V2Mapper } from "./v2.ts";
 
 const KEY = Symbol.for("opencode-pixel-office");
@@ -70,6 +71,21 @@ const server: Plugin = async (input, options) => {
   const source = inst.addController(async (req) => {
     if (req.action === "interrupt") {
       checkControlResult(await c.session.abort({ path: { id: req.sessionID }, throwOnError: true }));
+    } else if (req.action === "prompt") {
+      let id = req.sessionID;
+      if (!id) {
+        const created = await c.session.create({ body: { title: req.text.slice(0, 80) }, throwOnError: true });
+        id = created?.data?.id ?? created?.id;
+        if (!id) throw new Error("could not create a session");
+      }
+      // resolves only after the whole run, so let it continue in the background
+      void Promise.resolve(
+        c.session.prompt({
+          path: { id },
+          body: { ...(req.agent ? { agent: req.agent } : {}), parts: [{ type: "text", text: req.text }] },
+          throwOnError: true,
+        }),
+      ).catch((err: unknown) => log("warn", `prompt failed: ${String(err)}`));
     } else if (typeof c.permission?.reply === "function") {
       checkControlResult(await c.permission.reply({ sessionID: req.sessionID, requestID: req.requestID, reply: req.decision }, { throwOnError: true }));
     } else {
@@ -77,6 +93,7 @@ const server: Plugin = async (input, options) => {
     }
   });
   void inst.seed(client, source.ingest);
+  void loadTeamV1(client, inst);
   return {
     event: async ({ event }) => {
       source.ingest(event as BusEvent);
@@ -102,6 +119,16 @@ const setup = async (ctx: any): Promise<() => Promise<void>> => {
     if (req.action === "interrupt") {
       if (typeof ctx.session?.interrupt !== "function") throw new Error("session.interrupt is not available");
       checkControlResult(await ctx.session.interrupt({ sessionID: req.sessionID, resume: false }));
+    } else if (req.action === "prompt") {
+      if (typeof ctx.session?.prompt !== "function") throw new Error("session.prompt is not available");
+      let sid = req.sessionID;
+      if (!sid) {
+        if (typeof ctx.session.create !== "function") throw new Error("session.create is not available");
+        sid = await createSession(ctx, req);
+      }
+      // prompt() resolves after the whole run, so never hold the control request open for it
+      void Promise.resolve(ctx.session.prompt({ sessionID: sid, text: req.text }))
+        .catch((err: unknown) => log("warn", `prompt failed: ${String(err)}`));
     } else {
       if (typeof ctx.permission?.reply !== "function") throw new Error("permission.reply is not available");
       checkControlResult(await ctx.permission.reply({ sessionID: req.sessionID, requestID: req.requestID, decision: req.decision }));
@@ -163,6 +190,7 @@ const setup = async (ctx: any): Promise<() => Promise<void>> => {
   })();
 
   void seedV2(ctx, source.ingest);
+  void loadTeamV2(ctx, inst);
 
   return async () => {
     for (const d of disposers.splice(0)) {
@@ -175,6 +203,57 @@ const setup = async (ctx: any): Promise<() => Promise<void>> => {
     await release(inst);
   };
 };
+
+/** Compacts the host's agent list into what the office renders (name + description + mode). */
+function teamFrom(list: any[]): TeamAgent[] {
+  const seen = new Set<string>();
+  const team: TeamAgent[] = [];
+  for (const a of list) {
+    const name = typeof a?.id === "string" && a.id ? a.id : typeof a?.name === "string" ? a.name : undefined;
+    if (!name || a?.hidden || (a?.mode && a.mode !== "primary" && a.mode !== "subagent") || seen.has(name)) continue;
+    seen.add(name);
+    team.push({ name, description: typeof a.description === "string" ? a.description : undefined, mode: typeof a.mode === "string" ? a.mode : undefined });
+  }
+  return team;
+}
+
+async function loadTeamV2(ctx: any, inst: Instance) {
+  const read = async () => {
+    try {
+      if (typeof ctx.agent?.list !== "function") return;
+      const res = await ctx.agent.list({});
+      const list: any[] = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
+      inst.setTeam(teamFrom(list));
+    } catch {
+      // the team list is cosmetic; a host without it still works
+    }
+  };
+  await read();
+  // agent files are discovered asynchronously: the first list only has built-ins
+  for (const delay of [1000, 3000]) {
+    const timer = setTimeout(() => void read(), delay);
+    (timer as { unref?: () => void }).unref?.();
+  }
+}
+
+async function loadTeamV1(client: any, inst: Instance) {
+  try {
+    if (typeof client.app?.agents !== "function") return;
+    const res = await client.app.agents();
+    const list: any[] = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
+    inst.setTeam(teamFrom(list));
+  } catch {
+    // cosmetic
+  }
+}
+
+/** Creates the session for an order addressed to an agent. */
+async function createSession(ctx: any, req: Extract<ControlRequest, { action: "prompt" }>): Promise<string> {
+  const created = await ctx.session.create({ ...(req.agent ? { agent: req.agent } : {}), title: req.text.trim().slice(0, 80) || "New session" });
+  const sid = (created?.data ?? created)?.id;
+  if (!sid) throw new Error("could not create a session");
+  return sid;
+}
 
 async function seedV2(ctx: any, ingest: Sink) {
   try {

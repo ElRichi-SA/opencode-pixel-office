@@ -99,17 +99,33 @@ export interface ActivityRecord {
   truncated: boolean;
 }
 
+/** An agent configured in opencode, whether or not it has a session yet. */
+export interface TeamAgent {
+  name: string;
+  description?: string;
+  mode?: string;
+}
+
 export interface Snapshot {
   rooms: Room[];
   agents: AgentView[];
   now: number;
   history: ActivityRecord[];
   historyTruncated: boolean;
+  /** configured agents (from the host), so the office can show the whole team up front */
+  team?: TeamAgent[];
 }
 
 export type ControlRequest =
   | { action: "permission"; sessionID: string; requestID: string; decision: "once" | "always" | "reject" }
-  | { action: "interrupt"; sessionID: string };
+  | { action: "interrupt"; sessionID: string }
+  | {
+      action: "prompt";
+      /** existing session to continue; when omitted the host creates one for `agent` */
+      sessionID?: string;
+      agent?: string;
+      text: string;
+    };
 
 export type Op =
   | { op: "room"; room: Room }
@@ -120,4 +136,5 @@ export type Op =
   | { op: "history-remove"; id: string }
   | { op: "history-truncated" }
   | { op: "feed"; id: string; entry: FeedEntry }
+  | { op: "team"; team: TeamAgent[] }
   | { op: "delegate"; from: string; to: string; label: string };

@@ -50,6 +50,30 @@ test("server rejects rebinding hosts and header-less ingest", async () => {
   }
 });
 
+test("team list rides along in snapshots and hardened endpoints reject malformed JSON", async (t) => {
+  const hub = new Hub(new Store(), { port: 0, host: "127.0.0.1", html: "", js: "" });
+  hub.setController(async () => {});
+  t.after(() => hub.close());
+  await hub.listen();
+  hub.setTeam([{ name: "jefe-oficina", description: "Lead", mode: "primary" }, { name: "" } as any]);
+  const state = JSON.parse((await http(hub.port, "/api/state")).body);
+  assert.deepEqual(state.team, [{ name: "jefe-oficina", description: "Lead", mode: "primary" }]);
+
+  const caps = JSON.parse((await http(hub.port, "/api/caps")).body);
+  const headers = { "x-po-nonce": caps.nonce, "content-type": "application/json" };
+  // raw, broken JSON must be a client error and must not reach the controller
+  assert.equal(await call(hub.port, "/api/control", { method: "POST", headers, body: "{oops" }), 400);
+  // a prompt can target an agent instead of a session
+  const accepted = await http(hub.port, "/api/control", {
+    method: "POST", headers, body: { action: "prompt", agent: "jefe-oficina", text: "Hola" },
+  });
+  assert.equal(accepted.status, 200);
+  assert.equal(await call(hub.port, "/api/control", { method: "POST", headers, body: JSON.stringify({ action: "prompt", text: "   " }) }), 400);
+  assert.equal(await call(hub.port, "/api/ingest", {
+    method: "POST", headers: { [INGEST_HEADER]: "ingest", "content-type": "application/json" }, body: "{oops",
+  }), 400);
+});
+
 test("relay requires its private bearer and non-browser header, and validates controls", async (t) => {
   let calls = 0;
   const relay = new ControlRelay(async () => { calls++; }); t.after(() => relay.close());

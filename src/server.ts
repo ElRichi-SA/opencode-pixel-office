@@ -3,7 +3,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { BusEvent, Store } from "./store.ts";
-import type { ControlRequest, Op } from "./types.ts";
+import type { ControlRequest, Op, TeamAgent } from "./types.ts";
 
 export type Controller = (req: ControlRequest) => Promise<void>;
 
@@ -79,7 +79,13 @@ function readCookie(req: IncomingMessage, name: string): string | undefined {
 const isLoopback = (addr?: string) => !!addr && (addr === "::1" || addr.startsWith("127.") || addr === "::ffff:127.0.0.1");
 
 function isControl(body: any): body is ControlRequest {
-  return !!body && typeof body.sessionID === "string" && !!body.sessionID &&
+  if (!body || typeof body !== "object") return false;
+  if (body.action === "prompt") {
+    // a prompt may target an existing session, or an agent whose session is created on the fly
+    return typeof body.text === "string" && !!body.text.trim() && body.text.length <= 20_000 &&
+      (typeof body.sessionID === "string" || typeof body.agent === "string");
+  }
+  return typeof body.sessionID === "string" && !!body.sessionID &&
     (body.action === "interrupt" || (body.action === "permission" && typeof body.requestID === "string" &&
       ["once", "always", "reject"].includes(body.decision)));
 }
@@ -152,6 +158,7 @@ export class Hub {
   /** per-process secret embedded in the page; control requests must echo it (blocks cross-site POSTs) */
   private nonce = randomBytes(16).toString("hex");
   private controller?: Controller;
+  private team: TeamAgent[] = [];
 
   constructor(store: Store, opts: HubOptions) {
     this.store = store;
@@ -160,6 +167,19 @@ export class Hub {
 
   setController(c: Controller | undefined) {
     this.controller = c;
+  }
+
+  /** Configured agents, shown in the UI even before they have a session. */
+  setTeam(team: TeamAgent[]) {
+    const next = team.filter((a) => a && typeof a.name === "string" && a.name);
+    if (JSON.stringify(next) === JSON.stringify(this.team)) return;
+    this.team = next;
+    // snapshots carry the list too, but an op updates connected clients without a reload
+    this.broadcast([{ op: "team", team: next }]);
+  }
+
+  private snapshot() {
+    return { ...this.store.snapshot(), team: this.team };
   }
 
   /**
@@ -251,7 +271,12 @@ export class Hub {
       if (typeof nonce !== "string" || !safeEqual(nonce, this.nonce)) return this.send(res, 403, "text/plain", "bad nonce");
       const allowed = this.controlAllowed(req);
       if (!allowed.ok) return this.send(res, 403, "text/plain", allowed.reason ?? "forbidden");
-      const body = JSON.parse((await readBody(req)) || "{}");
+      let body: unknown;
+      try {
+        body = JSON.parse((await readBody(req)) || "{}");
+      } catch {
+        return this.send(res, 400, "text/plain", "bad json");
+      }
       if (!isControl(body)) {
         return this.send(res, 400, "text/plain", "bad request");
       }
@@ -270,7 +295,12 @@ export class Hub {
       // web pages cannot add custom headers cross-origin without a preflight, which is never answered
       if (req.headers[INGEST_HEADER] !== "ingest") return this.send(res, 403, "text/plain", "missing ingest header");
       const body = await readBody(req);
-      const payload = JSON.parse(body || "{}");
+      let payload: any;
+      try {
+        payload = JSON.parse(body || "{}");
+      } catch {
+        return this.send(res, 400, "text/plain", "bad json");
+      }
       const events: BusEvent[] = payload.events ?? [];
       if (!Array.isArray(events)) return this.send(res, 400, "text/plain", "bad events");
       if (payload.owner !== undefined) {
@@ -316,7 +346,7 @@ export class Hub {
         return this.send(res, 200, "application/json", JSON.stringify({ control: c.ok, reason: c.reason, nonce: c.ok ? this.nonce : undefined }));
       }
       case "/api/state":
-        return this.send(res, 200, "application/json", JSON.stringify(this.store.snapshot()));
+        return this.send(res, 200, "application/json", JSON.stringify(this.snapshot()));
       case "/api/events":
         return this.stream(req, res);
       case "/healthz":
@@ -333,7 +363,7 @@ export class Hub {
       connection: "keep-alive",
       "x-accel-buffering": "no",
     });
-    res.write(`retry: 3000\n\nevent: snapshot\ndata: ${JSON.stringify(this.store.snapshot())}\n\n`);
+    res.write(`retry: 3000\n\nevent: snapshot\ndata: ${JSON.stringify(this.snapshot())}\n\n`);
     this.clients.add(res);
     req.on("close", () => this.clients.delete(res));
   }

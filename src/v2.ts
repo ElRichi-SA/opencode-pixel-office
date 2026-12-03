@@ -130,9 +130,10 @@ export class V2Mapper {
         return out;
       }
       case "permission.asked":
+      case "permission.v2.asked":
         if (sid) {
           out.push({
-            type,
+            type: "permission.asked",
             properties: {
               sessionID: sid,
               id: str(p.id) ?? str(p.requestID),
@@ -143,7 +144,33 @@ export class V2Mapper {
         }
         return out;
       case "permission.replied":
-        if (sid) out.push({ type, properties: { sessionID: sid } });
+      case "permission.v2.replied":
+        if (sid) out.push({ type: "permission.replied", properties: { sessionID: sid } });
+        return out;
+      case "question.asked":
+      case "question.v2.asked": {
+        if (!sid) return out;
+        // one ask per event: the panel only renders the first question
+        const q = Array.isArray(p.questions) ? p.questions[0] : undefined;
+        const options = Array.isArray(q?.options)
+          ? q.options.map((o: any) => str(o?.label) ?? str(o?.value) ?? String(o)).filter(Boolean).slice(0, 8)
+          : undefined;
+        out.push({
+          type: "question.asked",
+          properties: {
+            sessionID: sid,
+            id: str(p.id) ?? str(p.requestID),
+            title: str(q?.question) ?? str(q?.header) ?? str(p.title) ?? "Question",
+            options,
+          },
+        });
+        return out;
+      }
+      case "question.replied":
+      case "question.rejected":
+      case "question.v2.replied":
+      case "question.v2.rejected":
+        if (sid) out.push({ type: "question.replied", properties: { sessionID: sid } });
         return out;
       case "form.created":
         if (sid && sid !== "global") {

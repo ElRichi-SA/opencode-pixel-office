@@ -95,6 +95,7 @@ const panel = new Panel(state, {
   workerName: (id) => scene.workerName(id),
   personInfo: (key) => scene.personInfo(key),
   roster: () => scene.roster(),
+  touch: () => (dirty = true),
 });
 const focusAgent = (id: string) => focusActivity(state, id, pickRoom, select);
 const timeline = new Timeline(timelineEl, state, (id) => scene.workerName(id), focusAgent);
@@ -119,8 +120,8 @@ function chooseRoom() {
     roomId = rooms[0]?.id;
   }
   scene.setRoom(roomId);
-  if (selected && !selected.startsWith("p:") && !state.hasSelection(selected)) selected = undefined;
-  scene.selected = selected && (selected.startsWith("p:") || state.agents.has(selected)) ? selected : undefined;
+  if (selected && !selected.startsWith("p:") && !selected.startsWith("t:") && !state.hasSelection(selected)) selected = undefined;
+  scene.selected = selected && (selected.startsWith("p:") || selected.startsWith("t:") || state.agents.has(selected)) ? selected : undefined;
 }
 
 setInterval(() => {

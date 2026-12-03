@@ -47,6 +47,7 @@ has nothing to do takes a break in the lounge.
 | 💬 **Live speech bubbles** | The current tool with a pixel icon (read, edit, bash, grep, web, task …), streamed text and reasoning. Monitors show code, a terminal or a browser. |
 | ☕ **Breaks** | Off-duty staff grab a coffee, watch TV, chill on a beanbag, play arcade games or ping-pong, check their phone, browse the web or pet the office cat. |
 | ✋ **Approvals in the UI** | Answer permission requests with *Allow once / Always allow / Reject* and stop running agents. |
+| 💬 **Send orders from the office** | Type a follow-up for any running agent, or start one of the configured agents that has no session yet – the whole team is listed up front. |
 | 🔎 **Needs attention** | One queue across all rooms: approvals and questions, unresolved failures and agents with no activity for 10 minutes. |
 | 🧵 **Threads & timeline** | Who delegated to whom, plus working / waiting / retrying / idle / failed intervals with work and wait totals. |
 | 🏢 **Building** | One floor per project folder, one office per session, an elevator in between. |
@@ -200,7 +201,7 @@ Settings are read in this order (first one wins):
 | **Timeline** | Activity per agent below the office, with 15-, 60- or 120-minute windows. |
 | **Follow** | Stay on the current room while it's busy, then jump to the most recently active busy room. |
 | **All** | Also show rooms that went quiet. |
-| **Panel** | Click a person, desk or row for the activity feed, todos, edited files, tokens and controls. |
+| **Panel** | Click a person, desk or row for the activity feed, todos, edited files, tokens and controls, plus a composer to send the next order. |
 
 URL parameters for links or a second screen: `?time=day|night`, `?threads=1`, `?timeline=1`, `?follow=0`,
 `?view=building`.
@@ -261,7 +262,7 @@ Otto always takes the main session of a room. Subagents go to the matching free 
 
 - **DNS-rebinding protection:** without a token the server only answers requests for `localhost`, IP addresses and
   names in `allowedHosts`. A malicious page that points its own domain at `127.0.0.1` gets `421`.
-- **Controls** (approvals, stop) go through `POST /api/control` and need:
+- **Controls** (approvals, stop, orders) go through `POST /api/control` and need:
   - a per-process nonce from the same-origin capabilities endpoint (refreshed after reconnects),
   - without a token: a loopback bind and a `localhost` Host header,
   - over the network: the token.

@@ -11,13 +11,23 @@ const cfg = loadConfig({ host: "127.0.0.1" }, process.env, {});
 const hub = new Hub(new Store(), { ...cfg, html: HTML, js: JS });
 await hub.listen();
 
-// simulated host controls: permission replies resolve the waiting run, interrupts abort it
+// simulated host controls: permission replies resolve the waiting run, interrupts abort it,
+// and orders start (or continue) a demo session so the composer is usable in the mock
 const permWaiters = new Map<string, () => void>();
 hub.setController(async (req) => {
   console.log("control", req);
   if (req.action === "permission") {
     emit("permission.replied", { sessionID: req.sessionID, requestID: req.requestID, reply: req.decision });
     permWaiters.get(req.requestID)?.();
+  } else if (req.action === "prompt") {
+    const id = req.sessionID ?? uid("ses");
+    const agent = req.agent ?? "orchestrator";
+    if (!req.sessionID) session(id, req.text.slice(0, 40), "/home/dev/demo", undefined, agent);
+    const userMsg = message(id, "user", agent);
+    emit("message.part.updated", { part: { id: uid("part"), sessionID: id, messageID: userMsg, type: "text", text: req.text } });
+    status(id, "busy");
+    const reply = message(id, "assistant", agent, 1200);
+    void say(id, reply, "Recibido, me pongo con ello.").then(() => status(id, "idle"));
   } else {
     emit("session.error", { sessionID: req.sessionID, error: { name: "MessageAbortedError" } });
   }

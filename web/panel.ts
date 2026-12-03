@@ -84,6 +84,8 @@ export interface PanelCallbacks {
   workerName(agentId: string): string | undefined;
   personInfo(key: string): PersonInfo | undefined;
   roster(): PersonInfo[];
+  /** force a re-render after local UI changes (e.g. control feedback) */
+  touch?(): void;
 }
 
 export class Panel {
@@ -95,6 +97,8 @@ export class Panel {
   private showAll = document.getElementById("show-all") as HTMLInputElement;
   /** UI feedback for control actions, keyed by session id */
   private actions = new Map<string, { text: string; error?: boolean; armedStop?: number }>();
+  /** composed orders survive re-renders, keyed like the feedback above */
+  private drafts = new Map<string, string>();
 
   constructor(state: ClientState, cb: PanelCallbacks) {
     this.state = state;
@@ -111,6 +115,7 @@ export class Panel {
     this.renderTabs(roomId);
     this.renderList(roomId, selected);
     if (selected?.startsWith("p:")) this.renderPerson(selected);
+    else if (selected?.startsWith("t:")) this.renderTeam(selected.slice(2));
     else this.renderDetail(selected ? this.state.detailAgent(selected) : undefined);
   }
 
@@ -167,6 +172,26 @@ export class Panel {
       }
       nodes.push(grid);
     }
+
+    // configured agents that have no session yet: the whole team is visible from the start
+    const live = new Set([...this.state.agents.values()].map((a) => a.name));
+    const idle = this.state.team.filter((t) => !live.has(t.name));
+    if (idle.length) {
+      const h2 = el("div", "list-head");
+      h2.append(el("span", "", "Team"), el("span", "muted-inline", `${idle.length} ready`));
+      nodes.push(h2);
+      const grid = el("div", "breakroom");
+      for (const t of idle) {
+        const key = "t:" + t.name;
+        const b = el("button", "chip" + (key === selected ? " sel" : ""));
+        b.dataset.id = key;
+        b.title = t.description ?? t.name;
+        b.append(img(avatarURL(lookOf(t.name, t.name)), "avatar sm", t.name), el("span", "", t.name));
+        b.onclick = () => this.cb.select(key === selected ? undefined : key);
+        grid.append(b);
+      }
+      nodes.push(grid);
+    }
     swap(this.list, nodes);
   }
 
@@ -216,6 +241,70 @@ export class Panel {
     for (const sec of secs.slice(1)) swap(sec, []);
   }
 
+  private renderTeam(name: string) {
+    const secs = sections(this.detail, 4);
+    const t = this.state.team.find((x) => x.name === name);
+    if (!t) {
+      swap(secs[0], [el("div", "hint", "That agent is no longer configured.")]);
+      for (const sec of secs.slice(1)) swap(sec, []);
+      return;
+    }
+    const head = el("div", "d-head");
+    head.append(img(avatarURL(lookOf(name, name)), "avatar big", name));
+    const names = el("div", "d-names");
+    const line = el("div", "d-line");
+    line.append(el("strong", "", name), pill("idle", "ready"));
+    names.append(line, el("span", "role", `${roleLabel(name)} · ${t.mode ?? "agent"}`));
+    head.append(names);
+    const parts: HTMLElement[] = [head];
+    if (t.description) parts.push(el("div", "muted-inline", t.description));
+    parts.push(el("div", "muted", "No session yet. Send an order to start one."));
+    const composer = this.composer({ agent: name });
+    if (composer) parts.push(composer);
+    else parts.push(el("div", "muted-inline", `Controls off: ${this.cb.caps().reason ?? "not available"}`));
+    swap(secs[0], parts);
+    for (const sec of secs.slice(1)) swap(sec, []);
+  }
+
+  /** textarea + send button for an active session or a configured agent */
+  private composer(target: { sessionID?: string; agent?: string }): HTMLElement | undefined {
+    if (!this.cb.caps().control) return;
+    const key = target.sessionID ?? `agent:${target.agent}`;
+    const wrap = el("div", "composer");
+    wrap.dataset.sessionId = target.sessionID ?? "";
+    wrap.dataset.agent = target.agent ?? "";
+    const ta = el("textarea", "order");
+    ta.rows = 2;
+    ta.placeholder = target.agent ? `Order ${target.agent}…` : "Send a follow-up…";
+    ta.value = this.drafts.get(key) ?? "";
+    ta.oninput = () => this.drafts.set(key, ta.value);
+    const send = el("button", "btn ok", "Send order");
+    send.onclick = () => {
+      const text = ta.value.trim();
+      if (!text) {
+        ta.focus();
+        return;
+      }
+      send.disabled = true;
+      this.drafts.delete(key);
+      this.run(
+        key,
+        {
+          action: "prompt",
+          ...(target.sessionID ? { sessionID: target.sessionID } : { agent: target.agent }),
+          text,
+        },
+        "order sent",
+      );
+    };
+    const row = el("div", "ask-btns");
+    row.append(send);
+    wrap.append(ta, row);
+    const fb = this.actions.get(key);
+    if (fb) wrap.append(el("div", fb.error ? "fb err" : "fb", fb.text));
+    return wrap;
+  }
+
   private renderDetail(a?: Agent) {
     if (!a) {
       const hint = el("div", "hint");
@@ -247,6 +336,8 @@ export class Panel {
     if (!archived && a.ask) askParts.push(this.askBox(a));
     const ctl = archived ? undefined : this.controls(a);
     if (ctl) askParts.push(ctl);
+    const order = archived ? undefined : this.composer({ sessionID: a.id });
+    if (order) askParts.push(order);
     swap(secAsk, askParts);
 
     const parts: HTMLElement[] = [];
@@ -377,9 +468,11 @@ export class Panel {
 
   private run(id: string, req: ControlRequest, okText: string) {
     this.actions.set(id, { text: "sending…" });
+    this.cb.touch?.();
     this.cb
       .control(req)
       .then(() => this.actions.set(id, { text: okText }))
-      .catch((err) => this.actions.set(id, { text: `Error: ${String(err).slice(0, 120)}`, error: true }));
+      .catch((err) => this.actions.set(id, { text: `Error: ${String(err).slice(0, 120)}`, error: true }))
+      .finally(() => this.cb.touch?.());
   }
 }

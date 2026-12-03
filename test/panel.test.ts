@@ -5,7 +5,7 @@ import { ClientState } from "../web/state.ts";
 import { Store } from "../src/store.ts";
 import type { ControlRequest } from "../src/types.ts";
 
-import { installDOM } from "./dom.ts";
+import { installDOM, descendants } from "./dom.ts";
 
 test("approval buttons follow request/session identity while unchanged buttons retain DOM identity", async (t) => {
   const elements = installDOM(t);
@@ -32,4 +32,52 @@ test("approval buttons follow request/session identity while unchanged buttons r
   // Switch sessions before feedback is rendered; identical request IDs must not reuse handlers.
   const third = render("b", "request-2"); third.onclick!(); await Promise.resolve();
   assert.deepEqual(requests[1], { action: "permission", sessionID: "b", requestID: "request-2", decision: "once" });
+});
+
+test("configured agents are listed before they run, and orders can be sent to them", async (t) => {
+  const elements = installDOM(t);
+  const store = new Store();
+  store.apply({ type: "session.created", properties: { info: { id: "r", title: "Room", time: { created: 1 } } } });
+  const state = new ClientState();
+  state.load({
+    rooms: [{ id: "r", title: "Room", directory: "/work/app", createdAt: 1, updatedAt: 1 }],
+    agents: [], now: Date.now(), history: [], historyTruncated: false,
+    team: [
+      { name: "jefe-oficina", description: "Lead", mode: "primary" },
+      { name: "backend-dev", description: "Backend", mode: "subagent" },
+    ],
+  });
+  const requests: ControlRequest[] = [];
+  let touched = 0;
+  const panel = new Panel(state, {
+    selectRoom: () => {}, select: () => {}, control: async (req) => { requests.push(req); },
+    caps: () => ({ control: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [],
+    touch: () => { touched++; },
+  });
+  panel.render("r", undefined);
+  assert.ok(elements.get("agents")!.find("jefe-oficina"), "team member without a session is listed");
+  assert.ok(elements.get("agents")!.find("backend-dev"));
+
+  panel.render("r", "t:jefe-oficina");
+  const detail = elements.get("detail")!;
+  const ta = descendants(detail).find((n) => n.tag === "textarea")!;
+  assert.ok(ta, "agent detail offers an order composer");
+  ta.value = "  Arranca el proyecto  ";
+  detail.find("Send order")!.onclick!();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(requests[0], { action: "prompt", agent: "jefe-oficina", text: "Arranca el proyecto" });
+  assert.ok(touched > 0, "control feedback triggers a re-render");
+
+  // an active session gets its own composer, without re-creating it
+  store.apply({ type: "session.updated", properties: { info: { id: "a", title: "Run" } } });
+  store.apply({ type: "session.status", properties: { sessionID: "a", status: { type: "busy" } } });
+  state.load(store.snapshot());
+  panel.render("r", "a");
+  const active = descendants(detail).find((n) => n.tag === "textarea")!;
+  active.value = "Sigue";
+  detail.find("Send order")!.onclick!();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(requests[1], { action: "prompt", sessionID: "a", text: "Sigue" });
 });

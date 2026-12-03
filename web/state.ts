@@ -1,6 +1,6 @@
 // Client-side mirror of the server store, fed by SSE snapshot + ops.
 
-import type { ActivityRecord, Agent, FeedEntry, Op, Room, Snapshot } from "../src/types.ts";
+import type { ActivityRecord, Agent, FeedEntry, Op, Room, Snapshot, TeamAgent } from "../src/types.ts";
 
 const FEED_MAX = 200;
 
@@ -11,6 +11,8 @@ export class ClientState {
   /** Authoritative retained history; independent of canvas assignments. */
   history = new Map<string, ActivityRecord>();
   historyTruncated = false;
+  /** agents configured in opencode, including ones that never ran */
+  team: TeamAgent[] = [];
   connected = false;
   private disconnectedAt?: number;
   /** local clock minus server clock */
@@ -25,6 +27,7 @@ export class ClientState {
     this.feeds.clear();
     this.history.clear();
     this.historyTruncated = s.historyTruncated ?? false;
+    this.team = s.team ?? [];
     this.skew = Date.now() - s.now;
     for (const r of s.rooms) this.rooms.set(r.id, r);
     for (const { feed, ...a } of s.agents) {
@@ -61,6 +64,9 @@ export class ClientState {
           break;
         case "history-truncated":
           this.historyTruncated = true;
+          break;
+        case "team":
+          this.team = o.team;
           break;
         case "feed": {
           const f = this.feeds.get(o.id) ?? [];

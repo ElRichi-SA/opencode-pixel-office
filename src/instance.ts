@@ -2,7 +2,7 @@ import type { PluginInput } from "@opencode-ai/plugin";
 import type { Config } from "./config.ts";
 import { ControlRelay, Hub, INGEST_HEADER, type Controller, type Forwarder } from "./server.ts";
 import { Store, type BusEvent } from "./store.ts";
-import type { ControlRequest } from "./types.ts";
+import type { ControlRequest, TeamAgent } from "./types.ts";
 
 type Client = PluginInput["client"];
 export type Log = (level: "info" | "warn" | "error", message: string) => void;
@@ -19,6 +19,9 @@ export class Instance {
   private flushTimer?: ReturnType<typeof setTimeout>;
   private lastListenTry = 0;
   private routes = new Map<string, Controller | Forwarder>();
+  /** most recent local controller: takes prompts that are addressed to an agent, not a session */
+  private home?: Controller;
+  private team: TeamAgent[] = [];
   private assets: { html: string; js: string };
   private relay?: ControlRelay;
   private owner?: Forwarder;
@@ -68,6 +71,7 @@ export class Instance {
       this.hub = hub;
       for (const ev of this.queue.splice(0)) hub.ingest(ev);
       hub.setController((req) => this.dispatch(req));
+      hub.setTeam(this.team);
       const shown = this.cfg.host === "0.0.0.0" || this.cfg.host === "::" ? "<server-ip>" : this.cfg.host;
       this.log("info", `Pixel Office running: http://${shown}:${this.cfg.port}/${this.cfg.token ? "?token=…" : ""}`);
       if (!this.cfg.token && this.cfg.host !== "127.0.0.1" && this.cfg.host !== "localhost") {
@@ -79,9 +83,16 @@ export class Instance {
     }
   }
 
+  /** Configured agents for the UI; kept here so it survives until the hub owns the port. */
+  setTeam(team: TeamAgent[]) {
+    this.team = team;
+    this.hub?.setTeam(team);
+  }
+
   /** Events and their controller stay together, including snapshots and async lookups. */
   addController(c: Controller): { ingest: Sink; dispose: () => void } {
     let active = true;
+    this.home = c;
     return {
       ingest: (ev) => {
         if (!active || this.closed) return;
@@ -97,6 +108,7 @@ export class Instance {
       },
       dispose: () => {
         active = false;
+        if (this.home === c) this.home = undefined;
         for (const [id, route] of this.routes) if (route === c) this.routes.delete(id);
         this.ownershipVersion++;
         // Send the updated ownership list even if there are no more events.
@@ -106,7 +118,12 @@ export class Instance {
   }
 
   private async dispatch(req: ControlRequest, localOnly = false) {
-    const route = this.routes.get(req.sessionID);
+    // prompts can be addressed to an agent; the host that owns the office creates the session
+    if (!req.sessionID && req.action === "prompt") {
+      if (!this.home) throw new Error("no local opencode host is connected");
+      return this.home(req);
+    }
+    const route = req.sessionID ? this.routes.get(req.sessionID) : undefined;
     if (!route || (localOnly && typeof route !== "function")) throw new Error("session owner unavailable");
     if (typeof route === "function") return route(req);
     const res = await fetch(`http://127.0.0.1:${route.port}/`, {

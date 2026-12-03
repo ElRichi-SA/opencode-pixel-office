@@ -124,3 +124,21 @@ test("closing during a failed forward cancels retry and prevents server resurrec
   await follower.close(); await pending; await follower.start(); await follower.flush();
   assert.equal(attempts, 1); assert.equal(follower.serving, false);
 });
+
+test("agent-addressed prompts reach the local host without a session", async (t) => {
+  const owner = instance();
+  t.after(() => owner.close());
+  await owner.start();
+  const calls: ControlRequest[] = [];
+  owner.addController(async (req) => { calls.push(req); });
+  const prompt: ControlRequest = { action: "prompt", agent: "jefe-oficina", text: "Hola equipo" };
+  assert.equal((await control(owner.port, prompt)).status, 200);
+  assert.deepEqual(calls, [prompt] as ControlRequest[]);
+
+  // with a session it goes to that session's owner, like any other control
+  const source = owner.addController(async (req) => { calls.push(req); });
+  source.ingest(session("s"));
+  const followup: ControlRequest = { action: "prompt", sessionID: "s", text: "Sigue" };
+  assert.equal((await control(owner.port, followup)).status, 200);
+  assert.deepEqual(calls[1], followup);
+});

@@ -95,6 +95,48 @@ test("v2 form.created (question) marks the session as waiting until replied", ()
   assert.equal(store.agent("s")?.waiting, false);
 });
 
+test("v2 question.asked and question.replied surface the real question payload", () => {
+  const store = run([
+    { type: "session.created", data: { sessionID: "s" } },
+    {
+      type: "question.asked",
+      data: {
+        id: "q1",
+        sessionID: "s",
+        questions: [{ question: "Which database?", header: "DB", options: [{ label: "Postgres", description: "" }, { label: "SQLite", description: "" }] }],
+      },
+    },
+  ]);
+  assert.equal(store.agent("s")?.waiting, true);
+  assert.equal(store.agent("s")?.ask?.kind, "question");
+  assert.equal(store.agent("s")?.ask?.id, "q1");
+  assert.equal(store.agent("s")?.ask?.title, "Which database?");
+  assert.deepEqual(store.agent("s")?.ask?.options, ["Postgres", "SQLite"]);
+  const mapper = new V2Mapper();
+  for (const m of mapper.map({ type: "question.replied", data: { sessionID: "s", requestID: "q1", answers: [["Postgres"]] } })) store.apply(m);
+  assert.equal(store.agent("s")?.waiting, false);
+  // the newer v2 question events behave the same
+  const store2 = run([
+    { type: "session.created", data: { sessionID: "s" } },
+    { type: "question.v2.asked", data: { id: "q2", sessionID: "s", questions: [{ question: "Deploy?", header: "Deploy", options: [{ label: "Yes" }] }] } },
+  ]);
+  assert.equal(store2.agent("s")?.ask?.title, "Deploy?");
+});
+
+test("v2 permission.v2.asked keeps action and resources, and its reply clears it", () => {
+  const store = run([
+    { type: "session.created", data: { sessionID: "s" } },
+    { type: "permission.v2.asked", data: { id: "p1", sessionID: "s", action: "bash", resources: ["rm -rf build"] } },
+  ]);
+  assert.equal(store.agent("s")?.ask?.kind, "permission");
+  assert.equal(store.agent("s")?.ask?.id, "p1");
+  assert.equal(store.agent("s")?.ask?.title, "bash");
+  assert.equal(store.agent("s")?.ask?.detail, "rm -rf build");
+  const mapper = new V2Mapper();
+  for (const m of mapper.map({ type: "permission.v2.replied", data: { sessionID: "s", requestID: "p1", reply: "once" } })) store.apply(m);
+  assert.equal(store.agent("s")?.waiting, false);
+});
+
 test("tool hooks become tool parts; subagent counts as delegation", () => {
   const store = new Store();
   store.apply({ type: "session.created", properties: { info: { id: "s" } } });
