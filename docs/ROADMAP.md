@@ -19,8 +19,8 @@ Estimates use S ≤ 2 days, M 3–5 days, L 5–10 days (one developer, includin
 | A1 | Answer questions from the UI | very high | M | API dependency | 0.3 |
 | A2 | Custom agents at real desks (roles config) | high | M | low | 0.3 |
 | A3 | New session in a chosen project/directory | high | M | host limitation | 0.3 |
-| A4 | Notifications (browser + title badge + sound) | high | S | low | 0.3 |
-| A5 | Mobile + accessibility pass | high | M | low | 0.3 |
+| A4 | Notifications (browser + title badge + sound) | high | S | low | done |
+| A5 | Mobile + accessibility pass | high | M | low | done |
 | A6 | Persist history across restarts | medium | M | privacy | 0.3 |
 | A7 | Markdown rendering and copy buttons in the conversation | medium | S | low | 0.3 |
 | B1 | Order queue and steering (inbox) | high | M | medium | 0.4 |
@@ -41,8 +41,9 @@ Estimates use S ≤ 2 days, M 3–5 days, L 5–10 days (one developer, includin
 ## Phase 1 — finish the control surface (0.3)
 
 > **Shipped already (0.2.x):** the full conversation viewer — `/api/transcript` plus the panel's
-> *Conversation* section — and V2 user prompts (`session.inbox.enqueued` / `session.next.prompted`). The base
-> version renders plain text; A7 adds formatting and copy actions.
+> *Conversation* section — and V2 user prompts (`session.inbox.enqueued` / `session.next.prompted`). A4 (browser
+> alerts + title badge) and A5 (keyboard, ARIA, reduced motion and mobile pass) are also done. The base conversation
+> renders plain text; A7 adds formatting and copy actions.
 
 ### A1. Answer questions from the UI (very high, M, blocked on API)
 
@@ -104,7 +105,7 @@ land in the host's location. Options, in order:
 Acceptance: new sessions can be created in a user-selected project on at least one host path; otherwise
 the UI is honest about where it will run.
 
-### A4. Notifications (high, S)
+### A4. Notifications (done)
 
 - Browser `Notification` for: new approval, new question, run failed, agent idle for >N minutes.
 - Permission is requested once from a visible button (no prompt on load); respect a config flag.
@@ -114,7 +115,7 @@ the UI is honest about where it will run.
 
 Acceptance: notifications fire once per event, can be disabled, and survive reconnects without duplicates.
 
-### A5. Mobile and accessibility pass (high, M)
+### A5. Mobile and accessibility pass (done)
 
 - Keyboard: tab order through rooms → agents → composer, `Enter` to send (`Shift+Enter` newline),
   `Esc` to clear selection, visible focus rings.
@@ -245,7 +246,7 @@ Seasonal/day-night skins, zoom levels, high-contrast theme; all procedural, no e
 
 ## Suggested order of work
 
-1. **A4 + A5** (quick wins, no API risk) → a noticeably better phone experience.
+1. **A4 + A5** (quick wins, no API risk) → done in the unreleased 0.3 line.
 2. **A1 fallback + upstream PR**, **A2** → the two biggest UX gaps.
 3. **B1 + B2** → turn the office into a real control center.
 4. **C2 + C3** → make releases and regressions safe before growing the surface.

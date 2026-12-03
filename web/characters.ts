@@ -54,6 +54,12 @@ export interface World {
 
 type Pt = { x: number; y: number };
 
+/** Honors the OS setting: walking is decorative, so teleport instead of animating it. */
+let reducedMotion = false;
+export function setReducedMotion(on: boolean) {
+  reducedMotion = on;
+}
+
 const tileOf = (p: Pt): Tile => ({ tx: Math.floor(p.x / T), ty: Math.floor(p.y / T) });
 const center = (t: Tile): Pt => ({ x: t.tx * T + 8, y: t.ty * T + 12 });
 
@@ -182,6 +188,17 @@ export class Person {
   }
 
   private moveTo(office: Office, target: Tile, final: Pt, face?: Pose, sit?: "desk" | "spot", then?: () => void) {
+    // reduced motion: skip the walk and place the person at the destination
+    if (reducedMotion) {
+      this.seatedAt = undefined;
+      this.path = [];
+      this.place(final, face ?? this.dir, sit);
+      this.faceOnArrive = undefined;
+      this.sitOnArrive = undefined;
+      this.arrive = undefined;
+      then?.();
+      return;
+    }
     // getting up from a sofa/beanbag: step off forward first instead of climbing over it
     const fromSpot = this.seatedAt === "spot" && this.spot?.via;
     const from: Tile = fromSpot ? this.spot!.via! : tileOf(this);

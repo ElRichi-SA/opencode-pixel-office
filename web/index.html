@@ -28,6 +28,8 @@
         --px: 0 0 0 2px var(--line), 3px 3px 0 0 #0a0810;
       }
       * { box-sizing: border-box; }
+      :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      .hbtn[aria-pressed="true"] { color: var(--accent); }
       html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.35 var(--font); }
       body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
       img { image-rendering: pixelated; }
@@ -188,17 +190,30 @@
       .f.prompt .x { color: #a5d8ff; }
       .f.spawn .x { color: #fff3bf; }
       .muted { color: var(--muted); padding: 6px 14px; }
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after {
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          transition-duration: 0.01ms !important;
+          scroll-behavior: auto !important;
+        }
+        .tab.busy .dot, .conn.bad, .btn.armed { animation: none !important; }
+      }
       @media (max-width: 860px) {
         body { display: block; height: auto; min-height: 100%; overflow: auto; }
-        header { flex-wrap: wrap; padding: 8px 16px; }
+        header { position: sticky; top: 0; z-index: 10; flex-wrap: wrap; padding: calc(8px + env(safe-area-inset-top)) 16px 8px; }
         #rooms { order: 3; flex-basis: 100%; }
         main { display: block; }
         #left { display: block; }
-        #stage { aspect-ratio: 4 / 3; max-height: 72vh; }
-        aside { display: block; border-left: 0; border-top: 2px solid var(--line); }
+        #stage { aspect-ratio: 4 / 3; max-height: 52vh; }
+        aside { display: flex; flex-direction: column; border-left: 0; border-top: 2px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+        body.has-selection #detail { order: -1; border-bottom: 2px solid var(--line); }
         #agents { max-height: none; }
         #detail { overflow: visible; }
         .opts { justify-content: flex-start; white-space: normal; }
+        .hbtn, .tab, .chip { min-height: 36px; }
+        .agent { min-height: 46px; }
+        .composer textarea.order { font-size: 16px; }
         #attention-list { max-height: 40vh; }
         .tl-who { width: 130px; }
         .tl-axis { margin-left: 136px; }
@@ -210,7 +225,8 @@
       <h1>PIXEL <span>OFFICE</span></h1>
       <nav id="rooms" aria-label="Sessions"></nav>
       <div class="opts">
-        <button id="attention-button" class="hbtn" aria-controls="attention">Needs attention <span id="attention-count">0</span></button>
+        <button id="attention-button" class="hbtn" aria-controls="attention">Needs attention <span id="attention-count" aria-live="polite">0</span></button>
+        <button id="notify" class="hbtn" aria-pressed="false" title="Enable browser notifications">🔔 Alerts</button>
         <button id="building" class="hbtn" title="Building overview">▤ Building</button>
         <label title="Threads from the boss to everyone working"><input type="checkbox" id="threads" /> Threads</label>
         <label><input type="checkbox" id="timeline-toggle" /> Timeline</label>
@@ -221,7 +237,7 @@
     </header>
     <main>
       <div id="left">
-        <div id="stage"><canvas id="office"></canvas></div>
+        <div id="stage"><canvas id="office" role="img" aria-label="Pixel office: agents at their desks"></canvas></div>
         <div id="timeline" aria-label="Timeline"></div>
       </div>
       <aside>

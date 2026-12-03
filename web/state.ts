@@ -14,6 +14,8 @@ export class ClientState {
   /** agents configured in opencode, including ones that never ran */
   team: TeamAgent[] = [];
   connected = false;
+  /** true once a snapshot (plain or SSE) has been applied */
+  loaded = false;
   private disconnectedAt?: number;
   /** local clock minus server clock */
   skew = 0;
@@ -35,6 +37,7 @@ export class ClientState {
       this.feeds.set(a.id, feed);
     }
     for (const record of s.history ?? []) this.history.set(record.agent.id, record);
+    this.loaded = true;
     this.version++;
     this.onReset?.();
   }

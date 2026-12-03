@@ -13,6 +13,19 @@ All notable changes to this project are documented here. The format follows
   120k characters and reports when older ones were dropped.
 - `session.inbox.enqueued` (and `session.next.prompted` where the host exposes it) are mapped on V2, so user
   messages are recorded with their role, appear in the activity feed and the conversation.
+- **Browser alerts.** A header button enables notifications for approvals, questions, failures and busy agents
+  with no activity for 10 minutes (off → alerts → alerts + sound). Requests are deduplicated, nothing pending at
+  page load is replayed, and the tab title shows the pending count. Alerts only pop while the page is hidden;
+  the button explains the https/localhost requirement on insecure origins.
+- **Keyboard, screen-reader and mobile pass.** `Enter` sends an order, `Shift+Enter` adds a line, `Esc` clears the
+  selection; visible focus rings, `aria-current` on selections, live regions for control feedback and the
+  attention count; `prefers-reduced-motion` stops blinking and makes characters teleport; on phones the header
+  stays visible, tap targets grow, the composer uses 16px text and the selected detail moves to the top.
+
+### Changed
+
+- The test suite now covers 77 cases, including notifications, the conversation API/cache and keyboard/ARIA
+  behaviour in the panel.
 
 ## [0.2.0] – 2026-12-02
 

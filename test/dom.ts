@@ -13,6 +13,7 @@ export class Element {
   hidden = false;
   value = "";
   onchange?: () => void;
+  onkeydown?: (event: KeyboardEvent) => void;
   checked = false;
   src = "";
   alt = "";

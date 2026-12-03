@@ -128,6 +128,7 @@ export class Panel {
       const busy = this.state.roomBusy(r.id);
       const b = el("button", "tab" + (r.id === current ? " active" : "") + (busy ? " busy" : ""));
       b.dataset.id = r.id;
+      if (r.id === current) b.setAttribute("aria-current", "true");
       b.title = `${r.directory}\n${r.title}`;
       // v2 session listings carry no title until the session gets one
       const title = r.title !== "Session" ? r.title : new Date(r.createdAt).toLocaleString([], { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -168,6 +169,7 @@ export class Panel {
       for (const p of off) {
         const b = el("button", "chip" + (p.key === selected ? " sel" : ""));
         b.dataset.id = p.key;
+        if (p.key === selected) b.setAttribute("aria-current", "true");
         b.title = `${p.name} · ${p.status}`;
         b.append(img(avatarURL(p.look), "avatar sm", p.name), el("span", "", p.name));
         b.onclick = () => this.cb.select(p.key === selected ? undefined : p.key);
@@ -188,6 +190,7 @@ export class Panel {
         const key = "t:" + t.name;
         const b = el("button", "chip" + (key === selected ? " sel" : ""));
         b.dataset.id = key;
+        if (key === selected) b.setAttribute("aria-current", "true");
         b.title = t.description ?? t.name;
         b.append(img(avatarURL(lookOf(t.name, t.name)), "avatar sm", t.name), el("span", "", t.name));
         b.onclick = () => this.cb.select(key === selected ? undefined : key);
@@ -202,6 +205,7 @@ export class Panel {
     const r = el("button", "agent" + (selected ? " sel" : "") + (a.status === "done" ? " done" : ""));
     r.dataset.id = a.id;
     r.style.setProperty("--depth", String(depth));
+    if (selected) r.setAttribute("aria-current", "true");
     if (depth) r.append(el("span", "branch"));
     const worker = this.cb.personInfo(a.id);
     r.append(img(avatarURL(worker?.look ?? lookOf(a.name, a.id)), "avatar", a.name));
@@ -279,10 +283,12 @@ export class Panel {
     const ta = el("textarea", "order");
     ta.rows = 2;
     ta.placeholder = target.agent ? `Order ${target.agent}…` : "Send a follow-up…";
+    ta.setAttribute("aria-label", target.agent ? `Order for ${target.agent}` : "Follow-up message");
     ta.value = this.drafts.get(key) ?? "";
     ta.oninput = () => this.drafts.set(key, ta.value);
     const send = el("button", "btn ok", "Send order");
-    send.onclick = () => {
+    send.setAttribute("type", "button");
+    const submit = () => {
       const text = ta.value.trim();
       if (!text) {
         ta.focus();
@@ -300,11 +306,22 @@ export class Panel {
         "order sent",
       );
     };
+    ta.onkeydown = (event) => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        submit();
+      }
+    };
+    send.onclick = submit;
     const row = el("div", "ask-btns");
     row.append(send);
     wrap.append(ta, row);
     const fb = this.actions.get(key);
-    if (fb) wrap.append(el("div", fb.error ? "fb err" : "fb", fb.text));
+    if (fb) {
+      const note = el("div", fb.error ? "fb err" : "fb", fb.text);
+      note.setAttribute("role", "status");
+      wrap.append(note);
+    }
     return wrap;
   }
 
@@ -448,6 +465,8 @@ export class Panel {
     }
     const lastAnswer = visible.map((t) => t.role).lastIndexOf("assistant");
     const list = el("div", "tx-list");
+    list.setAttribute("tabindex", "0");
+    list.setAttribute("aria-label", "Conversation");
     visible.forEach((t, i) => {
       const row = el("div", "tx " + t.role + (t.done ? "" : " streaming") + (i === lastAnswer ? " final" : ""));
       const who = el("span", "who", t.role === "user" ? "You" : this.cb.workerName(a.id) ?? a.name);
@@ -492,7 +511,11 @@ export class Panel {
     } else if (!caps.control) {
       box.append(el("div", "muted-inline", `Controls off: ${caps.reason ?? "not available"}`));
     }
-    if (feedback) box.append(el("div", feedback.error ? "fb err" : "fb", feedback.text));
+    if (feedback) {
+      const note = el("div", feedback.error ? "fb err" : "fb", feedback.text);
+      note.setAttribute("role", "status");
+      box.append(note);
+    }
     return box;
   }
 
@@ -513,7 +536,11 @@ export class Panel {
     };
     wrap.append(b);
     const fb = this.actions.get(a.id);
-    if (fb?.text && !a.ask) wrap.append(el("span", fb.error ? "fb err" : "fb", fb.text));
+    if (fb?.text && !a.ask) {
+      const note = el("span", fb.error ? "fb err" : "fb", fb.text);
+      note.setAttribute("role", "status");
+      wrap.append(note);
+    }
     return wrap;
   }
 

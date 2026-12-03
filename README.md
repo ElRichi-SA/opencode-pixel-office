@@ -54,6 +54,7 @@ has nothing to do takes a break in the lounge.
 | ✋ **Approvals in the UI** | Answer permission requests with *Allow once / Always allow / Reject* and stop running agents. |
 | 💬 **Send orders from the office** | Type a follow-up for any running agent, or start one of the configured agents that has no session yet – the whole team is listed up front. |
 | 📜 **Full conversations** | Read the complete final answer of the orchestrator and every subagent, plus your own prompts, right in the panel – no more switching to opencode to see the rest. |
+| 🔔 **Alerts** | Browser notifications for approvals, questions and failures (and stuck agents), plus a pending-count tab title. Optional chime; one click to enable. |
 | 🔎 **Needs attention** | One queue across all rooms: approvals and questions, unresolved failures and agents with no activity for 10 minutes. |
 | 🧵 **Threads & timeline** | Who delegated to whom, plus working / waiting / retrying / idle / failed intervals with work and wait totals. |
 | 🏢 **Building** | One floor per project folder, one office per session, an elevator in between. |
@@ -97,11 +98,15 @@ Version `0.2.0` focuses on opencode **2.4.x** (the V2 plugin host), whose event 
   (`team`), and the panel lists everyone who has no active session under **Team** – click one to inspect it and
   send the first order.
 - **Tests.** `npm test` now covers the V2 question/permission shapes, agent prompts and routing, the hardened JSON
-  endpoints, the team snapshot and both composer paths: **72 tests**.
+  endpoints, the team snapshot, both composer paths, the conversation cache/API and notifications: **77 tests**.
 - **Full conversations (unreleased).** The agent panel shows every user prompt and the complete replies under
   *Conversation* (`GET /api/transcript`), with the final answer marked. The live snapshot stays small and the store
   keeps up to 200 messages / 120k characters per agent. V2 user prompts are taken from `session.inbox.enqueued`
   (or `session.next.prompted` where available), so they are recorded too.
+- **Alerts and accessibility (unreleased).** Browser notifications for approvals, questions, failures and stuck
+  agents with a pending-count tab title and an optional chime; `Enter`/`Shift+Enter`, `Esc`, focus rings,
+  `aria-current`/live regions, `prefers-reduced-motion`, and a mobile pass (sticky header, larger tap targets,
+  detail-first layout).
 
 ### Still from upstream
 
@@ -301,6 +306,28 @@ The text is fetched per agent from `GET /api/transcript?id=…`, so the live sna
 small. The plugin keeps at most 200 messages / 120k characters per agent and drops the oldest ones (the panel
 says so). Conversations start when the plugin starts: sessions that ran before the install show only new
 output. Only text and reasoning are stored; tool inputs and outputs are not.
+
+### Alerts
+
+The **🔔 Alerts** button in the header enables browser notifications. The browser asks for permission only when
+you click it, never on load, and the button cycles **off → alerts → alerts + sound**. Each approval, question,
+failure and busy agent with no activity for 10 minutes sends one notification; repeats are deduplicated and
+nothing that was already pending when the page opened pops up. The tab title shows the pending count
+(`(2) Pixel Office`) even with alerts off.
+
+Notifications only appear while the page is in the background. Browsers require a secure context, so on a LAN
+`http://` address the button is disabled — use `localhost`, HTTPS or Tailscale.
+
+### Keyboard and reduced motion
+
+- `Tab` moves through rooms, agents and the composer; `Enter` sends an order and `Shift+Enter` inserts a newline;
+  `Esc` clears the selection when you are not typing.
+- Visible focus rings, `aria-current` on the selected room/agent, live regions for control feedback and the
+  attention count, and labels on the composer and conversation.
+- `prefers-reduced-motion` disables the blinking indicators and CSS transitions, and characters teleport to
+  their destination instead of walking.
+- On phones the header stays visible, tap targets grow, the composer uses 16px text (no iOS zoom) and the
+  selected agent's detail moves to the top of the panel.
 
 ## 🗺 The office
 

@@ -109,3 +109,37 @@ test("conversation renders the complete answer, not the 90-character snippet", a
   assert.match(detail.textContent, /final/);
   assert.equal(detail.textContent.includes("…"), false, "nothing is shortened with an ellipsis");
 });
+
+test("composer sends with Enter, keeps Shift+Enter for newlines, and labels its controls", async (t) => {
+  const elements = installDOM(t);
+  const state = new ClientState();
+  state.load({
+    rooms: [], agents: [], now: Date.now(), history: [], historyTruncated: false,
+    team: [{ name: "jefe-oficina", description: "Lead", mode: "primary" }],
+  });
+  const requests: ControlRequest[] = [];
+  const panel = new Panel(state, {
+    selectRoom: () => {}, select: () => {}, control: async (req) => { requests.push(req); },
+    caps: () => ({ control: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [],
+    transcript: () => undefined,
+  });
+  panel.render(undefined, "t:jefe-oficina");
+  const detail = elements.get("detail")!;
+  const ta = descendants(detail).find((n) => n.tag === "textarea")!;
+  assert.equal(ta.attributes["aria-label"], "Order for jefe-oficina");
+  const send = detail.find("Send order")!;
+  assert.equal(send.attributes["type"], "button");
+
+  let prevented = 0;
+  const key = (shiftKey: boolean) => ({ key: "Enter", shiftKey, preventDefault: () => prevented++ }) as unknown as KeyboardEvent;
+  ta.value = "Hola";
+  ta.onkeydown!(key(true));
+  await Promise.resolve();
+  assert.equal(requests.length, 0, "Shift+Enter starts a new line instead of sending");
+  ta.onkeydown!(key(false));
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(prevented, 1);
+  assert.deepEqual(requests[0], { action: "prompt", agent: "jefe-oficina", text: "Hola" });
+  assert.equal(send.attributes["type"], "button");
+});

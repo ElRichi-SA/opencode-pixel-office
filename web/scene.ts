@@ -2,7 +2,7 @@
 
 import type { Agent, Room } from "../src/types.ts";
 import { bubbleFor, drawBubble, drawNameTag, FONT, measureBubble, measureTag, overlaps, TAG_H, type BubbleContent, type Box, type MeasuredBubble } from "./bubbles.ts";
-import { Cat, Person, type Activity, type World } from "./characters.ts";
+import { Cat, Person, setReducedMotion, type Activity, type World } from "./characters.ts";
 import { daylight, H, Office, SIGN_BG, SIGN_RIM, SIGN_TEXT, W, ZONES, type DeskPapers, type Dyn, type SeatState } from "./office.ts";
 import { lookOf, roleOf, STAFF, STATUS_COLOR, TEMP_NAMES, teamOf } from "./roles.ts";
 import { icon, makeCanvas, T, type IconName } from "./sprites.ts";
@@ -83,6 +83,9 @@ export class Scene {
     });
     canvas.addEventListener("mouseleave", () => (this.hovered = undefined));
     new ResizeObserver(() => this.resize()).observe(canvas.parentElement!);
+    const motion = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : undefined;
+    setReducedMotion(!!motion?.matches);
+    motion?.addEventListener?.("change", (event) => setReducedMotion(event.matches));
     this.resize();
     requestAnimationFrame((t) => this.frame(t));
   }
