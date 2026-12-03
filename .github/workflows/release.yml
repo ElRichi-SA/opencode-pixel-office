@@ -25,13 +25,15 @@ jobs:
       - name: Checksums
         working-directory: dist
         run: sha256sum pixel-office.js > pixel-office.js.sha256
+      - name: Release notes
+        run: node scripts/release-notes.ts "$GITHUB_REF_NAME" > release-notes.md
       - name: GitHub release
         uses: softprops/action-gh-release@v2
         with:
           files: |
             dist/pixel-office.js
             dist/pixel-office.js.sha256
-          generate_release_notes: true
+          body_path: release-notes.md
           fail_on_unmatched_files: true
       - name: Publish to npm (optional)
         env:
