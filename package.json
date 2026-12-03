@@ -1,6 +1,6 @@
 {
   "name": "opencode-pixel-office",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "opencode plugin: watch your orchestrator + subagents live in a top-down pixel-art office (web UI served from the plugin)",
   "type": "module",
   "main": "dist/pixel-office.js",
@@ -17,11 +17,11 @@
   "author": "gingerthighs",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/gingerthighs/opencode-pixel-office.git"
+    "url": "git+https://github.com/ElRichi-SA/opencode-pixel-office.git"
   },
-  "homepage": "https://github.com/gingerthighs/opencode-pixel-office#readme",
+  "homepage": "https://github.com/ElRichi-SA/opencode-pixel-office",
   "bugs": {
-    "url": "https://github.com/gingerthighs/opencode-pixel-office/issues"
+    "url": "https://github.com/ElRichi-SA/opencode-pixel-office/issues"
   },
   "engines": {
     "node": ">=22.18"
@@ -30,11 +30,15 @@
     "build": "node build.ts",
     "typecheck": "node build.ts && tsc --noEmit",
     "pretest": "node build.ts",
-    "test": "node --test test/*.test.ts",
-    "mock": "node build.ts && node scripts/mock.ts"
+    "test": "node --test \"test/*.test.ts\"",
+    "mock": "node build.ts && node scripts/mock.ts",
+    "test:e2e": "playwright test",
+    "pretest:e2e": "node build.ts",
+    "test:e2e:update": "playwright test --update-snapshots"
   },
   "devDependencies": {
     "@opencode-ai/plugin": "1.18.32",
+    "@playwright/test": "^1.65.2",
     "@types/node": "22.18.0",
     "esbuild": "0.25.10",
     "typescript": "5.9.3"

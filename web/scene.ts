@@ -59,6 +59,7 @@ export class Scene {
   private outbox = 0;
   private tempSeq = 0;
   private teleport = true;
+  private still = false;
   private last = performance.now();
   private hovered?: string;
   private view = { s: 1, ox: 0, oy: 0, cw: 0, ch: 0 };
@@ -84,7 +85,9 @@ export class Scene {
     canvas.addEventListener("mouseleave", () => (this.hovered = undefined));
     new ResizeObserver(() => this.resize()).observe(canvas.parentElement!);
     const motion = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : undefined;
-    setReducedMotion(!!motion?.matches);
+    // ?still=1 freezes the scene for deterministic screenshots
+    this.still = new URLSearchParams(location.search).has("still");
+    setReducedMotion(this.still || !!motion?.matches);
     motion?.addEventListener?.("change", (event) => setReducedMotion(event.matches));
     this.resize();
     requestAnimationFrame((t) => this.frame(t));
@@ -395,9 +398,11 @@ export class Scene {
 
     this.sync(now);
     const w = this.world(now);
-    for (const p of this.people.values()) p.update(dt, p.agentId ? this.state.agents.get(p.agentId) : undefined, w);
-    this.cat.update(dt, this.office, now, [...this.people.values()].filter((p) => !p.walking));
-    this.draw(ts / 1000);
+    if (!this.still) {
+      for (const p of this.people.values()) p.update(dt, p.agentId ? this.state.agents.get(p.agentId) : undefined, w);
+      this.cat.update(dt, this.office, now, [...this.people.values()].filter((p) => !p.walking));
+    }
+    this.draw(this.still ? 12 * 3600 : ts / 1000);
     requestAnimationFrame((n) => this.frame(n));
   }
 

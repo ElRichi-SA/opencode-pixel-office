@@ -1,0 +1,71 @@
+import { test, expect } from "@playwright/test";
+
+// The fixture mutates server state, so the file runs serially: visuals and roles first.
+test.describe.configure({ mode: "serial" });
+
+test("the still office matches its visual baseline", async ({ page }) => {
+  await page.goto("/?token=ctl&still=1&time=day");
+  await expect(page.getByRole("img", { name: /Pixel office/ })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(900);
+  await expect(page.locator("#office")).toHaveScreenshot("office.png", { maxDiffPixelRatio: 0.02 });
+});
+
+test("a viewer token is read-only", async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: "http://127.0.0.1:4798" });
+  const page = await context.newPage();
+  await page.goto("/?token=view");
+  await expect(page.locator("#role")).toHaveText("read-only");
+  await expect(page.locator("#role")).toBeVisible();
+  await expect(page.locator("textarea.order")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Approve all/ })).toHaveCount(0);
+  await expect(page.locator("#usage-total")).not.toHaveText("—");
+  await context.close();
+});
+
+test.describe("mobile", () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test("selecting an agent moves the detail above the list", async ({ page }) => {
+    await page.goto("/?token=ctl");
+    await page.locator("button.agent", { hasText: "backend-dev" }).click();
+    await expect(page.locator("body")).toHaveClass(/has-selection/);
+    await expect(page.locator("textarea.order")).toBeVisible();
+    const detail = await page.locator("#detail").boundingBox();
+    const agents = await page.locator("#agents").boundingBox();
+    expect(detail?.y ?? Infinity).toBeLessThan(agents?.y ?? 0);
+  });
+});
+
+test("approve all answers both pending permissions and audit records them", async ({ page }) => {
+  await page.goto("/?token=ctl");
+  await page.getByRole("button", { name: "Approve all (2)" }).click();
+  await page.getByRole("button", { name: "Approve 2 requests?" }).click();
+  await expect(page.getByRole("button", { name: /Approve all/ })).toHaveCount(0);
+
+  await page.locator("#audit summary").click();
+  await expect(page.locator("#audit-list")).toContainText("approval");
+  await expect(page.locator("#audit-list")).toContainText("once");
+});
+
+test("queue, Stop & send and full conversations without leaving the office", async ({ page }) => {
+  await page.goto("/?token=ctl");
+
+  await page.locator("button.agent", { hasText: "jefe-oficina" }).click();
+  await expect(page.getByText("Queued orders")).toBeVisible();
+  await expect(page.getByText("Orden en cola E2E")).toBeVisible();
+
+  await page.locator("textarea.order").fill("Cambia de rumbo");
+  await page.getByRole("button", { name: "Stop & send" }).click();
+  await expect(page.getByText("stopped · order sent")).toBeVisible();
+  await expect(page.getByText("Respuesta a: Cambia de rumbo")).toBeVisible();
+
+  await page.locator("button.agent", { hasText: "backend-dev" }).click();
+  const conversation = page.locator("#detail .tx-list");
+  await expect(conversation).toContainText("Informe final completo.");
+  await expect(conversation).toContainText("Segunda linea del informe.");
+
+  await page.locator("textarea.order").fill("Nueva orden E2E");
+  await page.locator("textarea.order").press("Enter");
+  await expect(page.getByText("Respuesta a: Nueva orden E2E")).toBeVisible();
+});
