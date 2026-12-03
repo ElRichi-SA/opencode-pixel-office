@@ -8,7 +8,11 @@ An opencode plugin that starts a tiny web server inside the opencode process and
 delegation into office life: the boss hands out assignments on paper, the team works at their desks, and whoever
 has nothing to do takes a break in the lounge.
 
-![Version](https://img.shields.io/badge/version-0.1.0-ffd43b)
+> **This is a fork of [gingerthighs/opencode-pixel-office](https://github.com/gingerthighs/opencode-pixel-office).**
+> Maintained by [ElRichi-SA](https://github.com/ElRichi-SA). It keeps the original design, MIT license and credits,
+> and adds the fixes and features listed in [Changes in this fork](#-changes-in-this-fork).
+
+![Version](https://img.shields.io/badge/version-0.2.0-ffd43b)
 ![opencode](https://img.shields.io/badge/opencode-1.x%20%7C%202.x-ffd43b)
 ![oh-my-opencode](https://img.shields.io/badge/oh--my--opencode-slim%20%26%20classic-7048e8)
 ![Node](https://img.shields.io/badge/build-node%20%E2%89%A5%2022.18-339933?logo=node.js&logoColor=white)
@@ -24,6 +28,7 @@ has nothing to do takes a break in the lounge.
 ## Contents
 
 - [Features](#-features)
+- [Changes in this fork](#-changes-in-this-fork)
 - [Screenshots](#-screenshots)
 - [Quick start](#-quick-start)
 - [Installation](#-installation)
@@ -55,6 +60,53 @@ has nothing to do takes a break in the lounge.
 | 📱 **Anywhere** | Desktop and phone, local or across your LAN/Tailscale (with a token). |
 | 📦 **One file** | A single self-contained `pixel-office.js` with zero runtime dependencies – no assets, CDNs or external calls. |
 
+## 🍴 Changes in this fork
+
+Fork of [`gingerthighs/opencode-pixel-office`](https://github.com/gingerthighs/opencode-pixel-office) at `v0.1.0`.
+Version `0.2.0` focuses on opencode **2.4.x** (the V2 plugin host), whose event names and APIs differ from the
+1.x events the original adapter expected.
+
+### Fixed
+
+- **Approvals cover both V2 permission shapes.** `permission.asked` / `permission.replied` were mapped, but opencode
+  2.4.x can also emit `permission.v2.asked` / `permission.v2.replied` with `action` + `resources` instead of
+  `permission` + `patterns`. Both shapes now reach the UI, and *Allow once / Always allow / Reject* are sent to
+  `ctx.permission.reply` with the exact fields the host validates (`sessionID`, `requestID`, `decision`).
+- **Questions are detected.** The V2 host emits `question.asked` / `question.replied` / `question.rejected`
+  (and `question.v2.*`); the adapter previously looked for `form.*` events and never saw them. Questions now appear
+  in *Needs attention* and in the agent panel with their options.
+- **Malformed control/ingest bodies return `400`.** `/api/control` and `/api/ingest` no longer answer `500` (and do
+  not invoke the controller) when the JSON is broken or the action is invalid.
+- **Configured agents show up after startup.** opencode discovers `agent/*.md` files asynchronously, so the first
+  `agent.list()` only contains built-ins. The plugin retries the lookup, and a `team` op updates connected clients
+  without a reload.
+- **The demo answers orders.** `scripts/mock.ts` now creates or continues a session when you send an order, instead
+  of reporting an interrupt error.
+
+### Added
+
+- **Send orders from the browser.** A composer in the agent panel sends a follow-up to the **selected session**
+  (`ctx.session.prompt`), and the new **Team** section starts a configured agent that has no session yet: the host
+  creates the session with `ctx.session.create` and then prompts it. The request is fire-and-forget, so the UI does
+  not hang until the model finishes; drafts survive panel re-renders and the result is shown inline.
+- **Control routing for agent-addressed prompts.** `POST /api/control` accepts
+  `{ action: "prompt", agent, text }` (no session yet) in addition to `{ action: "prompt", sessionID, text }`;
+  the office hub forwards session-bound prompts to the opencode process that owns the session.
+- **Full team roster before the first run.** `/api/state` and the SSE snapshot carry the configured agents
+  (`team`), and the panel lists everyone who has no active session under **Team** – click one to inspect it and
+  send the first order.
+- **Tests.** `npm test` now covers the V2 question/permission shapes, agent prompts and routing, the hardened JSON
+  endpoints, the team snapshot and both composer paths: **65 tests**.
+
+### Still from upstream
+
+- Question *answers* cannot be sent from the plugin: opencode's V2 plugin API exposes permission replies but no
+  `question.reply`. The UI says so and asks you to answer in the terminal.
+- History is in memory and is lost when opencode restarts or the plugin hot-reloads.
+
+Upstream project, issues and original documentation:
+[gingerthighs/opencode-pixel-office](https://github.com/gingerthighs/opencode-pixel-office).
+
 ## 📸 Screenshots
 
 <table>
@@ -74,7 +126,7 @@ has nothing to do takes a break in the lounge.
 ## ⚡ Quick start
 
 ```bash
-git clone https://github.com/gingerthighs/opencode-pixel-office.git
+git clone https://github.com/ElRichi-SA/opencode-pixel-office.git
 cd opencode-pixel-office
 ./install.sh          # Windows: .\install.ps1
 ```
@@ -155,7 +207,7 @@ opencode 2.x hot-reloads the new file; open browser tabs reconnect on their own.
 <details>
 <summary>Manual installation (no Node.js needed with the release file)</summary>
 
-Download `pixel-office.js` from the [latest release](https://github.com/gingerthighs/opencode-pixel-office/releases/latest)
+Download `pixel-office.js` from the [latest release](https://github.com/ElRichi-SA/opencode-pixel-office/releases/latest)
 and copy it to `~/.config/opencode/plugins/`. Settings go into `~/.config/opencode/pixel-office.json` (see
 [Configuration](#-configuration)). Or build it yourself:
 
@@ -223,6 +275,17 @@ History is kept **in memory only** – up to two hours, 1,000 finished sessions 
 out (the UI marks truncated history). Reloading the page keeps it; restarting opencode or reloading the plugin
 clears it; deleting a session removes its record. Nothing is written to disk.
 
+### Orders and the team
+
+- **A session that is already running:** select the agent row, type in the composer and press **Send order**. The
+  prompt is sent to that session (`ctx.session.prompt`) and the run continues in the same room.
+- **Agents without a session:** the **Team** section lists every configured agent that is not running (hidden
+  helpers such as `compaction`/`title` are excluded). Select one, send an order and the host creates the session
+  for that agent before prompting it.
+- Orders are fire-and-forget: the button reports *order sent* as soon as the host accepts it, and the answer shows
+  up in the room like any other run. Failed sends are shown inline.
+- Questions still have to be answered in the terminal: opencode's plugin API has no `question.reply`.
+
 ## 🗺 The office
 
 ```
@@ -275,8 +338,9 @@ Otto always takes the main session of a room. Subagents go to the matching free 
 - **Debug sampling** is off by default (see [Troubleshooting](#-troubleshooting)).
 
 Found a security issue? Please report it privately via
-[GitHub security advisories](https://github.com/gingerthighs/opencode-pixel-office/security/advisories/new)
-instead of opening a public issue.
+[GitHub security advisories](https://github.com/ElRichi-SA/opencode-pixel-office/security/advisories/new)
+instead of opening a public issue. Issues inherited from upstream can also be reported to
+[gingerthighs/opencode-pixel-office](https://github.com/gingerthighs/opencode-pixel-office/issues).
 
 ## 🧩 How it works
 
@@ -411,7 +475,9 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 ## 📜 Licenses
 
-- Code: [MIT](LICENSE) © gingerthighs
+- Code: [MIT](LICENSE) © gingerthighs – original project:
+  [gingerthighs/opencode-pixel-office](https://github.com/gingerthighs/opencode-pixel-office).
+  Fork maintained by [ElRichi-SA](https://github.com/ElRichi-SA).
 - Font: [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans) under the SIL Open Font License 1.1
   (`web/fonts/OFL.txt`).
 - All graphics are drawn procedurally in code – no third-party sprites.

@@ -3,6 +3,30 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] – 2026-12-02
+
+Fork release ([ElRichi-SA/opencode-pixel-office](https://github.com/ElRichi-SA/opencode-pixel-office)) focused on
+opencode 2.4.x. The `0.1.0` release below comes from the original project.
+
+### Fixed
+
+- opencode 2.x permission events are mapped for both shapes (`permission.asked/replied` and
+  `permission.v2.asked/replied`), so *Allow once / Always allow / Reject* and *Stop* reach the host.
+- Real question events (`question.asked/replied/rejected`, `question.v2.*`) are shown in the UI; the adapter
+  previously expected `form.*`.
+- `/api/control` and `/api/ingest` return `400` for malformed JSON and invalid actions instead of `500`.
+- The configured agent list is retried while opencode discovers `agent/*.md` files asynchronously.
+- The standalone demo answers orders instead of reporting an interrupt error.
+
+### Added
+
+- Send orders from the panel to a running session, or to a configured agent without one (the host creates the
+  session). New `prompt` control, routed to the process that owns the session.
+- Configured agents are exposed in `/api/state` as `team` and listed in a **Team** section before they ever run.
+- A composer with draft preservation and inline feedback in the agent panel.
+- Tests for V2 questions/permissions, prompt routing, JSON hardening, the team snapshot and both composer paths
+  (65 tests).
+
 ## [0.1.0] – 2026-10-25
 
 First public release.
@@ -26,3 +50,4 @@ First public release.
   strict CSP, embedded font, opt-in debug sampling.
 
 [0.1.0]: https://github.com/gingerthighs/opencode-pixel-office/releases/tag/v0.1.0
+[0.2.0]: https://github.com/ElRichi-SA/opencode-pixel-office/releases/tag/v0.2.0
