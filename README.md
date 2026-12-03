@@ -12,6 +12,8 @@ has nothing to do takes a break in the lounge.
 > Maintained by [ElRichi-SA](https://github.com/ElRichi-SA). It keeps the original design, MIT license and credits,
 > and adds the fixes and features listed in [Changes in this fork](#-changes-in-this-fork).
 
+[![CI](https://github.com/ElRichi-SA/opencode-pixel-office/actions/workflows/ci.yml/badge.svg)](https://github.com/ElRichi-SA/opencode-pixel-office/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/ElRichi-SA/opencode-pixel-office)](https://github.com/ElRichi-SA/opencode-pixel-office/releases)
 ![Version](https://img.shields.io/badge/version-0.3.0-ffd43b)
 ![opencode](https://img.shields.io/badge/opencode-1.x%20%7C%202.x-ffd43b)
 ![oh-my-opencode](https://img.shields.io/badge/oh--my--opencode-slim%20%26%20classic-7048e8)
@@ -608,6 +610,17 @@ scripts/
 test/          node:test suites (npm test)
 ```
 </details>
+
+### Releasing
+
+1. Move the changelog entries into the new version section and bump `package.json` (semver).
+2. Commit, then `git tag -a vX.Y.Z -m "X.Y.Z"` and `git push origin vX.Y.Z`.
+3. The **Release** workflow runs typecheck and the unit suite, builds `dist/pixel-office.js`, writes
+   `pixel-office.js.sha256`, attaches both to the GitHub release and uses the changelog from the tag.
+4. npm publishing is optional: add an `NPM_TOKEN` repository secret and make sure the package name is available.
+   Without it the step is skipped.
+5. The **Upstream check** workflow runs weekly and opens one issue when `gingerthighs/opencode-pixel-office` has
+   new commits.
 
 ## 📝 Changelog
 
