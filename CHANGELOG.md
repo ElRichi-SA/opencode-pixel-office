@@ -3,6 +3,17 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Full conversation viewer.** Select an agent and the panel shows every user prompt and the complete replies
+  (not the 90-character snippet), with the last answer marked *final*. Text is fetched lazily from
+  `GET /api/transcript?id=…` so snapshots and SSE stay small; per agent the store keeps up to 200 messages /
+  120k characters and reports when older ones were dropped.
+- `session.inbox.enqueued` (and `session.next.prompted` where the host exposes it) are mapped on V2, so user
+  messages are recorded with their role, appear in the activity feed and the conversation.
+
 ## [0.2.0] – 2026-12-02
 
 Fork release ([ElRichi-SA/opencode-pixel-office](https://github.com/ElRichi-SA/opencode-pixel-office)) focused on

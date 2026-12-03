@@ -171,3 +171,23 @@ test("SSE reconnect restores archived history; live history ops and server resta
   await stream(restarted.port);
   assert.equal(client.history.size, 0);
 });
+
+test("transcript endpoint returns the full text and hides unknown sessions", async (t) => {
+  const store = new Store();
+  const hub = new Hub(store, { port: 0, host: "127.0.0.1", html: "", js: "" });
+  hub.setController(async () => {});
+  t.after(() => hub.close());
+  await hub.listen();
+  hub.ingest({ type: "session.created", properties: { info: { id: "s" } } });
+  hub.ingest({ type: "message.updated", properties: { info: { id: "m", sessionID: "s", role: "assistant" } } });
+  const text = "Respuesta completa ".repeat(40);
+  hub.ingest({ type: "message.part.updated", properties: { part: { id: "p", sessionID: "s", messageID: "m", type: "text", text, time: { start: 1, end: 2 } } } });
+  const res = await http(hub.port, "/api/transcript?id=s");
+  assert.equal(res.status, 200);
+  const body = JSON.parse(res.body);
+  assert.equal(body.id, "s");
+  assert.equal(body.entries[0].text, text);
+  assert.ok(body.rev >= 1);
+  assert.equal((await http(hub.port, "/api/transcript?id=nope")).status, 404);
+  assert.equal((await http(hub.port, "/api/transcript")).status, 404);
+});

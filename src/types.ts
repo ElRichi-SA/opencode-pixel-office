@@ -69,6 +69,26 @@ export interface Agent {
   failure?: { at: number; message: string };
   outcome?: "completed" | "failed" | "interrupted";
   completedAt?: number;
+  /** bumped whenever the stored conversation changes; the UI refetches on change */
+  txRev?: number;
+}
+
+/** One stored message part, kept in full (capped) for the conversation viewer. */
+export interface TranscriptEntry {
+  id: string;
+  ts: number;
+  role: "user" | "assistant";
+  kind: "text" | "think";
+  text: string;
+  /** false while the model is still streaming this part */
+  done: boolean;
+}
+
+export interface Transcript {
+  rev: number;
+  entries: TranscriptEntry[];
+  /** older entries were dropped to keep memory bounded */
+  truncated: boolean;
 }
 
 export interface Room {

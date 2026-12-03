@@ -7,6 +7,7 @@ import { avatarURL, iconURL, toolIcon, type IconName } from "./sprites.ts";
 import type { ClientState } from "./state.ts";
 import { swap } from "./dom.ts";
 import { activityTotals, duration } from "./activity.ts";
+import type { TranscriptView } from "./transcripts.ts";
 
 const STALE_ROOM = 2 * 60 * 60 * 1000;
 
@@ -84,6 +85,8 @@ export interface PanelCallbacks {
   workerName(agentId: string): string | undefined;
   personInfo(key: string): PersonInfo | undefined;
   roster(): PersonInfo[];
+  /** full conversation for a session, fetched lazily by revision */
+  transcript(id: string, rev?: number): TranscriptView | undefined;
   /** force a re-render after local UI changes (e.g. control feedback) */
   touch?(): void;
 }
@@ -236,13 +239,13 @@ export class Panel {
     const s2 = el("div", "stat");
     s2.append(el("span", "k", "Team"), el("span", "v", p.team));
     stats.append(s1, s2);
-    const secs = sections(this.detail, 4);
+    const secs = sections(this.detail, 5);
     swap(secs[0], [head, now, stats, el("div", "muted hint-p", "Gets the next matching assignment from the boss.")]);
     for (const sec of secs.slice(1)) swap(sec, []);
   }
 
   private renderTeam(name: string) {
-    const secs = sections(this.detail, 4);
+    const secs = sections(this.detail, 5);
     const t = this.state.team.find((x) => x.name === name);
     if (!t) {
       swap(secs[0], [el("div", "hint", "That agent is no longer configured.")]);
@@ -309,7 +312,7 @@ export class Panel {
     if (!a) {
       const hint = el("div", "hint");
       hint.append(img(iconURL("magnifier"), "ico"), document.createTextNode("Click a person, a desk or a row for details."));
-      const secs = sections(this.detail, 4);
+      const secs = sections(this.detail, 5);
       swap(secs[0], [hint]);
       for (const sec of secs.slice(1)) swap(sec, []);
       return;
@@ -324,7 +327,7 @@ export class Panel {
     line.append(el("strong", "", worker?.name ?? a.name), pill(statusKey(a)));
     names.append(line, el("span", "role", `${roleLabel(a.name)} · agent "${a.name}"`));
     head.append(names);
-    const [secHead, secAsk, secInfo, secFeed] = sections(this.detail, 4);
+    const [secHead, secAsk, secInfo, secTalk, secFeed] = sections(this.detail, 5);
     const headParts: HTMLElement[] = [head];
     if (archived) headParts.push(el("div", "muted-inline", `Archived · ${a.outcome ?? "completed"} · read-only`));
     if (a.failure) headParts.push(el("div", "fb err", a.failure.message));
@@ -408,6 +411,54 @@ export class Panel {
     }
     if (!feed.length) fb.append(el("div", "muted", "nothing yet"));
     swap(secFeed, [fb]);
+
+    // full conversation (lazily fetched, so the live snapshot stays small)
+    const previous = secTalk.dataset.session === a.id ? this.scrollState(secTalk) : undefined;
+    const view = this.cb.transcript(a.id, a.txRev);
+    swap(secTalk, [this.conversation(a, view)]);
+    secTalk.dataset.session = a.id;
+    this.restoreScroll(secTalk, previous);
+  }
+
+  private scrollState(sec: HTMLElement): { top: number; stick: boolean } | undefined {
+    const list = (sec as any).querySelector?.(".tx-list") as HTMLElement | undefined;
+    if (!list) return;
+    return { top: list.scrollTop, stick: list.scrollTop + list.clientHeight >= list.scrollHeight - 32 };
+  }
+
+  private restoreScroll(sec: HTMLElement, state?: { top: number; stick: boolean }) {
+    if (!state) return;
+    const list = (sec as any).querySelector?.(".tx-list") as HTMLElement | undefined;
+    if (!list) return;
+    if (state.stick) list.scrollTop = list.scrollHeight;
+    else list.scrollTop = state.top;
+  }
+
+  /** Full text of every message, not the 90-character snippet. */
+  private conversation(a: Agent, view: TranscriptView | undefined): HTMLElement {
+    const box = el("div", "talk");
+    const visible = (view?.entries ?? []).filter((t) => t.kind === "text");
+    const head = el("div", "talk-head");
+    head.append(el("h4", "", "Conversation"), el("span", "muted-inline", visible.length ? `${visible.length} messages` : ""));
+    box.append(head);
+    if (view?.truncated) box.append(el("div", "muted-inline", "Earlier messages were dropped to keep memory bounded."));
+    if (!visible.length) {
+      box.append(el("div", "muted", view ? "No messages yet." : "Loading conversation…"));
+      return box;
+    }
+    const lastAnswer = visible.map((t) => t.role).lastIndexOf("assistant");
+    const list = el("div", "tx-list");
+    visible.forEach((t, i) => {
+      const row = el("div", "tx " + t.role + (t.done ? "" : " streaming") + (i === lastAnswer ? " final" : ""));
+      const who = el("span", "who", t.role === "user" ? "You" : this.cb.workerName(a.id) ?? a.name);
+      const meta = el("div", "tx-meta");
+      meta.append(who, el("span", "when", new Date(t.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })));
+      if (i === lastAnswer) meta.append(el("span", "tag", t.done ? "final" : "streaming"));
+      row.append(meta, el("div", "tx-text", t.text));
+      list.append(row);
+    });
+    box.append(list);
+    return box;
   }
 
   private askBox(a: Agent): HTMLElement {

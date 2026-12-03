@@ -129,6 +129,49 @@ export class V2Mapper {
         out.push(this.toolPart(sid, id, name, state));
         return out;
       }
+      case "session.inbox.enqueued": {
+        // this host version delivers user prompts through the inbox, not session.next.prompted
+        const item = p.item;
+        const text = str(item?.payload?.text);
+        const mid = str(p.inboxID) ?? str(item?.id);
+        if (!sid || item?.type !== "user" || !text || !mid) return out;
+        out.push({ type: "message.updated", properties: { info: { id: mid, sessionID: sid, role: "user" } } });
+        out.push({
+          type: "message.part.updated",
+          properties: {
+            part: {
+              id: `v2-user-${mid}`,
+              sessionID: sid,
+              messageID: mid,
+              type: "text",
+              text,
+              time: { start: num(p.timestamp) ?? Date.now(), end: num(p.timestamp) ?? Date.now() },
+            },
+          },
+        });
+        return out;
+      }
+      case "session.next.prompted": {
+        // the user's own message; text streams only carry assistant output
+        const mid = str(p.messageID);
+        const text = str(p.prompt?.text) ?? str(p.text);
+        if (!sid || !mid || !text) return out;
+        out.push({ type: "message.updated", properties: { info: { id: mid, sessionID: sid, role: "user" } } });
+        out.push({
+          type: "message.part.updated",
+          properties: {
+            part: {
+              id: `v2-user-${mid}`,
+              sessionID: sid,
+              messageID: mid,
+              type: "text",
+              text,
+              time: { start: num(p.timestamp) ?? Date.now(), end: num(p.timestamp) ?? Date.now() },
+            },
+          },
+        });
+        return out;
+      }
       case "permission.asked":
       case "permission.v2.asked":
         if (sid) {

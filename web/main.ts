@@ -3,6 +3,7 @@ import { Controls } from "./controls.ts";
 import { Panel } from "./panel.ts";
 import { Scene } from "./scene.ts";
 import { ClientState } from "./state.ts";
+import { Transcripts } from "./transcripts.ts";
 import { Timeline } from "./timeline.ts";
 import { Attention } from "./attention.ts";
 import { focusActivity } from "./activity.ts";
@@ -46,6 +47,7 @@ $<HTMLButtonElement>("attention-button").onclick = () => {
 
 const controls = new Controls(fetch, () => (dirty = true));
 void controls.refresh();
+const transcripts = new Transcripts(fetch, () => (dirty = true));
 
 let roomId = store.get("room");
 let selected: string | undefined;
@@ -95,6 +97,7 @@ const panel = new Panel(state, {
   workerName: (id) => scene.workerName(id),
   personInfo: (key) => scene.personInfo(key),
   roster: () => scene.roster(),
+  transcript: (id, rev) => transcripts.get(id, rev),
   touch: () => (dirty = true),
 });
 const focusAgent = (id: string) => focusActivity(state, id, pickRoom, select);

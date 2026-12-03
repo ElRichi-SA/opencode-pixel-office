@@ -111,6 +111,16 @@
       .composer textarea.order { width: 100%; box-sizing: border-box; min-height: 48px; resize: vertical; background: #0f0c17; color: var(--text); border: 0; box-shadow: 0 0 0 2px var(--line); font: inherit; font-size: 13px; padding: 6px 8px; }
       .composer textarea.order:focus { outline: none; box-shadow: 0 0 0 2px var(--accent); }
       .composer .btn[disabled] { opacity: 0.5; cursor: default; }
+      .talk-head { display: flex; justify-content: space-between; align-items: baseline; }
+      .tx-list { display: grid; gap: 8px; max-height: 42vh; overflow-y: auto; padding-right: 4px; }
+      .tx { padding: 7px 9px; background: var(--panel-2); box-shadow: inset 2px 0 0 var(--line-hi); }
+      .tx.user { background: #171327; box-shadow: inset 2px 0 0 #7048e8; }
+      .tx.final { box-shadow: inset 2px 0 0 #51cf66; }
+      .tx.streaming { opacity: 0.85; }
+      .tx-meta { display: flex; gap: 6px; align-items: baseline; margin-bottom: 3px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+      .tx-meta .who { color: var(--accent); font-weight: 600; }
+      .tx-meta .tag { margin-left: auto; color: #8ce99a; }
+      .tx-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.45; }
       .btn { border: 0; font: inherit; padding: 4px 10px; cursor: pointer; color: #16121f; box-shadow: 2px 2px 0 #0a0810; }
       .btn.ok { background: #69db7c; }
       .btn.ok2 { background: #38d9a9; }

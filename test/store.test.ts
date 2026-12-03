@@ -178,3 +178,26 @@ test("asks carry request ids and details; write tools collect files", () => {
   assert.equal(a.edits, 3);
   assert.deepEqual(a.files, ["/x/b.ts", "/x/a.ts"]);
 });
+
+test("full message text is kept for the conversation viewer, not just the snippet", () => {
+  const { store, ev } = setup();
+  ev("session.created", { info: { id: "s", title: "Answer" } });
+  ev("message.updated", { info: { id: "m1", sessionID: "s", role: "assistant" } });
+  const long = "Resultado completo: " + "x".repeat(400);
+  ev("message.part.updated", { part: { id: "p1", sessionID: "s", messageID: "m1", type: "text", text: "Resultado", time: { start: 1 } } });
+  ev("message.part.updated", { part: { id: "p1", sessionID: "s", messageID: "m1", type: "text", text: long, time: { start: 1, end: 2 } } });
+  ev("message.part.updated", { part: { id: "p2", sessionID: "s", messageID: "m1", type: "reasoning", text: "pensando", time: { start: 1, end: 2 } } });
+  ev("message.updated", { info: { id: "m2", sessionID: "s", role: "user" } });
+  ev("message.part.updated", { part: { id: "p3", sessionID: "s", messageID: "m2", type: "text", text: "Hazlo", time: { start: 1, end: 2 } } });
+
+  const tx = store.transcript("s")!;
+  assert.equal(tx.entries.length, 3);
+  const answer = tx.entries.find((t) => t.id === "p1")!;
+  assert.equal(answer.role, "assistant");
+  assert.equal(answer.text, long, "cumulative streaming updates replace, full text preserved");
+  assert.equal(answer.done, true);
+  assert.equal(tx.entries.find((t) => t.id === "p3")?.role, "user");
+  assert.equal(tx.entries.find((t) => t.id === "p2")?.kind, "think");
+  assert.ok((store.agent("s")?.txRev ?? 0) >= 4);
+  assert.equal(store.transcript("unknown"), undefined);
+});

@@ -1,13 +1,17 @@
 // Pure state reducer: opencode bus events in, UI diff ops out.
 // Must never throw — it runs inside opencode's event hook.
 
-import type { ActivityInterval, ActivityRecord, ActivityState, Agent, AgentStatus, Ask, FeedEntry, FeedKind, Op, Room, Snapshot, ToolState } from "./types.ts";
+import type { ActivityInterval, ActivityRecord, ActivityState, Agent, AgentStatus, Ask, FeedEntry, FeedKind, Op, Room, Snapshot, ToolState, Transcript, TranscriptEntry } from "./types.ts";
 
 const FEED_MAX = 200;
 const SNAPSHOT_FEED = 60;
 const SNIPPET_LEN = 90;
 const EMIT_EVERY = 250;
 const ROOM_TOUCH_EVERY = 5000;
+/** conversation limits per agent: enough for a full answer, bounded for a long day */
+const TX_MAX_ENTRIES = 200;
+const TX_MAX_CHARS = 120_000;
+const TX_ENTRY_CHARS = 60_000;
 export const DONE_TTL = 60_000;
 export const HISTORY_TTL = 2 * 60 * 60_000;
 export const MAX_ARCHIVED = 1000;
@@ -40,6 +44,11 @@ interface Entry {
   seen: Set<string>;
   /** callID → file path, remembered from running tool events (completion events may lack input) */
   toolPaths: Map<string, string>;
+  /** full message parts, keyed by part id for cumulative streaming updates */
+  tx: TranscriptEntry[];
+  txIndex: Map<string, number>;
+  txChars: number;
+  txTruncated: boolean;
   firstObservedAt: number;
   intervals: ActivityInterval[];
   archived: boolean;
@@ -313,6 +322,10 @@ export class Store {
         msgs: new Map(),
         seen: new Set(),
         toolPaths: new Map(),
+        tx: [],
+        txIndex: new Map(),
+        txChars: 0,
+        txTruncated: false,
         firstObservedAt: now,
         intervals: [],
         archived: false,
@@ -504,7 +517,9 @@ export class Store {
         break;
       case "text": {
         if (part.synthetic || part.ignored || typeof part.text !== "string" || !part.text.trim()) break;
-        if (this.roles.get(part.messageID) === "user") {
+        const role = this.roles.get(part.messageID) === "user" ? "user" : "assistant";
+        this.addTranscript(e, part, role, "text");
+        if (role === "user") {
           if (this.markSeen(e, "u:" + part.id)) this.log(e, "prompt", head(part.text, 240), ops);
           break;
         }
@@ -515,6 +530,7 @@ export class Store {
       }
       case "reasoning": {
         if (typeof part.text !== "string" || !part.text.trim()) break;
+        this.addTranscript(e, part, "assistant", "think");
         e.agent.snippet = { text: tail(part.text), kind: "think", at: now };
         if (part.time?.end && this.markSeen(e, "r:" + part.id)) this.log(e, "think", head(part.text, 160), ops);
         this.emit(e, ops, true);
@@ -584,6 +600,48 @@ export class Store {
   }
 
   // ---- helpers ----
+
+  /**
+   * Keeps the full text of a message part. Streaming parts arrive repeatedly with cumulative
+   * text under the same id, so updates replace instead of append.
+   */
+  private addTranscript(e: Entry, part: any, role: "user" | "assistant", kind: "text" | "think") {
+    const raw = String(part.text ?? "");
+    if (!raw.trim()) return;
+    const id = String(part.id ?? `${kind}:${part.messageID ?? "?"}:${part.time?.start ?? 0}`);
+    const text = raw.length > TX_ENTRY_CHARS ? raw.slice(0, TX_ENTRY_CHARS) : raw;
+    const done = !!part.time?.end;
+    let idx = e.txIndex.get(id);
+    if (idx === undefined) {
+      e.tx.push({ id, ts: this.clock(), role, kind, text, done });
+      e.txIndex.set(id, e.tx.length - 1);
+      e.txChars += text.length;
+    } else {
+      const entry = e.tx[idx];
+      if (!entry) return;
+      e.txChars += text.length - entry.text.length;
+      entry.text = text;
+      entry.done = entry.done || done;
+    }
+    let dropped = false;
+    while ((e.tx.length > TX_MAX_ENTRIES || e.txChars > TX_MAX_CHARS) && e.tx.length > 1) {
+      const old = e.tx.shift()!;
+      e.txChars -= old.text.length;
+      dropped = true;
+    }
+    if (dropped) {
+      e.txTruncated = true;
+      e.txIndex = new Map(e.tx.map((t, i) => [t.id, i]));
+    }
+    e.agent.txRev = (e.agent.txRev ?? 0) + 1;
+  }
+
+  /** Full conversation for an agent/session, newest code reads it through /api/transcript. */
+  transcript(id: string): Transcript | undefined {
+    const e = this.entries.get(id);
+    if (!e) return;
+    return { rev: e.agent.txRev ?? 0, entries: e.tx.map((t) => ({ ...t })), truncated: e.txTruncated };
+  }
 
   private markSeen(e: Entry, key: string): boolean {
     if (e.seen.has(key)) return false;

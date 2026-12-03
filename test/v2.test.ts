@@ -147,3 +147,35 @@ test("tool hooks become tool parts; subagent counts as delegation", () => {
   assert.equal(store.agent("s")?.tool?.state, "error");
   assert.equal(toolEvent({}, "before"), undefined);
 });
+
+test("v2 session.next.prompted stores the user message and maps its role", () => {
+  const store = run([
+    { type: "session.created", data: { sessionID: "s" } },
+    { type: "session.next.prompted", data: { sessionID: "s", messageID: "m1", prompt: { text: "Arregla el login" }, delivery: "steer", timestamp: 5 } },
+    { type: "session.next.text.started", data: { sessionID: "s", assistantMessageID: "m2", ordinal: 0 } },
+    { type: "session.next.text.delta", data: { sessionID: "s", assistantMessageID: "m2", ordinal: 0, delta: "Hecho." } },
+    { type: "session.next.text.ended", data: { sessionID: "s", assistantMessageID: "m2", ordinal: 0, text: "Hecho." } },
+  ]);
+  const tx = store.transcript("s")!;
+  assert.deepEqual(tx.entries.map((t) => [t.role, t.text]), [["user", "Arregla el login"], ["assistant", "Hecho."]]);
+  assert.equal(tx.entries[1].done, true);
+});
+
+test("v2 session.inbox.enqueued records the user prompt from the inbox payload", () => {
+  const store = run([
+    { type: "session.created", data: { sessionID: "s" } },
+    {
+      type: "session.inbox.enqueued",
+      data: {
+        sessionID: "s",
+        inboxID: "msg_user_1",
+        item: { type: "user", payload: { text: "Dime los 5 pasos" }, delivery: "steer" },
+      },
+    },
+  ]);
+  const tx = store.transcript("s")!;
+  assert.equal(tx.entries.length, 1);
+  assert.equal(tx.entries[0].role, "user");
+  assert.equal(tx.entries[0].text, "Dime los 5 pasos");
+  assert.equal(tx.entries[0].done, true);
+});

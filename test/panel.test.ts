@@ -15,7 +15,7 @@ test("approval buttons follow request/session identity while unchanged buttons r
   const requests: ControlRequest[] = [];
   const panel = new Panel(state, {
     selectRoom: () => {}, select: () => {}, control: async (req) => { requests.push(req); },
-    caps: () => ({ control: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [],
+    caps: () => ({ control: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [], transcript: () => undefined,
   });
   function render(sessionID: string, requestID: string) {
     store.apply({ type: "permission.asked", properties: { sessionID, id: requestID, permission: "bash", patterns: ["npm test"] } });
@@ -51,7 +51,7 @@ test("configured agents are listed before they run, and orders can be sent to th
   let touched = 0;
   const panel = new Panel(state, {
     selectRoom: () => {}, select: () => {}, control: async (req) => { requests.push(req); },
-    caps: () => ({ control: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [],
+    caps: () => ({ control: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [], transcript: () => undefined,
     touch: () => { touched++; },
   });
   panel.render("r", undefined);
@@ -80,4 +80,32 @@ test("configured agents are listed before they run, and orders can be sent to th
   await Promise.resolve();
   await Promise.resolve();
   assert.deepEqual(requests[1], { action: "prompt", sessionID: "a", text: "Sigue" });
+});
+
+test("conversation renders the complete answer, not the 90-character snippet", async (t) => {
+  const elements = installDOM(t);
+  const store = new Store();
+  store.apply({ type: "session.created", properties: { info: { id: "s", title: "Answer" } } });
+  store.apply({ type: "session.updated", properties: { info: { id: "s", agent: "jefe-oficina" } } });
+  const state = new ClientState();
+  state.load(store.snapshot());
+  const answer = "La respuesta completa del orquestador. ".repeat(20);
+  const panel = new Panel(state, {
+    selectRoom: () => {}, select: () => {}, control: async () => {},
+    caps: () => ({ control: true }), workerName: () => "Otto", personInfo: () => undefined, roster: () => [],
+    transcript: () => ({
+      truncated: false,
+      entries: [
+        { id: "p1", ts: Date.now(), role: "user", kind: "text", text: "Pregunta del usuario", done: true },
+        { id: "p2", ts: Date.now(), role: "assistant", kind: "text", text: answer, done: true },
+      ],
+    }),
+  });
+  panel.render("s", "s");
+  const detail = elements.get("detail")!;
+  assert.ok(detail.textContent.includes(answer), "full answer is in the DOM");
+  assert.ok(detail.textContent.includes("Pregunta del usuario"));
+  assert.match(detail.textContent, /Conversation/);
+  assert.match(detail.textContent, /final/);
+  assert.equal(detail.textContent.includes("…"), false, "nothing is shortened with an ellipsis");
 });

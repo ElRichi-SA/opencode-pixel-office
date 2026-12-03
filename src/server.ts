@@ -347,6 +347,12 @@ export class Hub {
       }
       case "/api/state":
         return this.send(res, 200, "application/json", JSON.stringify(this.snapshot()));
+      case "/api/transcript": {
+        const id = url.searchParams.get("id") ?? "";
+        const transcript = id ? this.store.transcript(id) : undefined;
+        if (!transcript) return this.send(res, 404, "application/json", JSON.stringify({ ok: false, error: "unknown session" }));
+        return this.send(res, 200, "application/json", JSON.stringify({ id, ...transcript }));
+      }
       case "/api/events":
         return this.stream(req, res);
       case "/healthz":

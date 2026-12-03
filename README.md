@@ -53,6 +53,7 @@ has nothing to do takes a break in the lounge.
 | ☕ **Breaks** | Off-duty staff grab a coffee, watch TV, chill on a beanbag, play arcade games or ping-pong, check their phone, browse the web or pet the office cat. |
 | ✋ **Approvals in the UI** | Answer permission requests with *Allow once / Always allow / Reject* and stop running agents. |
 | 💬 **Send orders from the office** | Type a follow-up for any running agent, or start one of the configured agents that has no session yet – the whole team is listed up front. |
+| 📜 **Full conversations** | Read the complete final answer of the orchestrator and every subagent, plus your own prompts, right in the panel – no more switching to opencode to see the rest. |
 | 🔎 **Needs attention** | One queue across all rooms: approvals and questions, unresolved failures and agents with no activity for 10 minutes. |
 | 🧵 **Threads & timeline** | Who delegated to whom, plus working / waiting / retrying / idle / failed intervals with work and wait totals. |
 | 🏢 **Building** | One floor per project folder, one office per session, an elevator in between. |
@@ -96,7 +97,11 @@ Version `0.2.0` focuses on opencode **2.4.x** (the V2 plugin host), whose event 
   (`team`), and the panel lists everyone who has no active session under **Team** – click one to inspect it and
   send the first order.
 - **Tests.** `npm test` now covers the V2 question/permission shapes, agent prompts and routing, the hardened JSON
-  endpoints, the team snapshot and both composer paths: **65 tests**.
+  endpoints, the team snapshot and both composer paths: **72 tests**.
+- **Full conversations (unreleased).** The agent panel shows every user prompt and the complete replies under
+  *Conversation* (`GET /api/transcript`), with the final answer marked. The live snapshot stays small and the store
+  keeps up to 200 messages / 120k characters per agent. V2 user prompts are taken from `session.inbox.enqueued`
+  (or `session.next.prompted` where available), so they are recorded too.
 
 ### Still from upstream
 
@@ -253,7 +258,7 @@ Settings are read in this order (first one wins):
 | **Timeline** | Activity per agent below the office, with 15-, 60- or 120-minute windows. |
 | **Follow** | Stay on the current room while it's busy, then jump to the most recently active busy room. |
 | **All** | Also show rooms that went quiet. |
-| **Panel** | Click a person, desk or row for the activity feed, todos, edited files, tokens and controls, plus a composer to send the next order. |
+| **Panel** | Click a person, desk or row for the activity feed, todos, edited files, tokens, controls, a composer to send the next order and the full conversation. |
 
 URL parameters for links or a second screen: `?time=day|night`, `?threads=1`, `?timeline=1`, `?follow=0`,
 `?view=building`.
@@ -285,6 +290,17 @@ clears it; deleting a session removes its record. Nothing is written to disk.
 - Orders are fire-and-forget: the button reports *order sent* as soon as the host accepts it, and the answer shows
   up in the room like any other run. Failed sends are shown inline.
 - Questions still have to be answered in the terminal: opencode's plugin API has no `question.reply`.
+
+### Conversation
+
+Select an agent and the panel shows its **Conversation** under the stats: the user prompts and the agent's
+replies in full, not the 90-character bubble snippet. Long answers scroll inside the panel, the last assistant
+message is marked *final*, and the list follows new output while you are at the bottom.
+
+The text is fetched per agent from `GET /api/transcript?id=…`, so the live snapshot and the SSE stream stay
+small. The plugin keeps at most 200 messages / 120k characters per agent and drops the oldest ones (the panel
+says so). Conversations start when the plugin starts: sessions that ran before the install show only new
+output. Only text and reasoning are stored; tool inputs and outputs are not.
 
 ## 🗺 The office
 
@@ -331,6 +347,8 @@ Otto always takes the main session of a room. Subagents go to the matching free 
   - over the network: the token.
 - **Event forwarding** (`POST /api/ingest`, between opencode processes) needs a custom header that browsers can't
   send cross-site, because the CORS preflight is never approved.
+- **Conversations** (`GET /api/transcript`) contain your prompts and the full model output. Anyone who can open the
+  UI (token or loopback cookie) can read them; keep the token private and prefer Tailscale over a public port.
 - **Forwarded controls** go back to the process that owns the session through a private loopback listener with a
   random per-process token. Its credentials never appear in UI snapshots.
 - **Token file:** the installer writes `pixel-office.json` with mode `600` (readable by you only).
