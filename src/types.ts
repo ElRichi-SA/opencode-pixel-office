@@ -171,6 +171,8 @@ export interface Snapshot {
   team?: TeamAgent[];
   /** per-agent look/seat overrides from the config */
   roles?: Record<string, AgentStyle>;
+  /** optional USD budget for the warning shown in the usage panel */
+  budget?: number;
 }
 
 export type ControlRequest =
@@ -191,7 +193,9 @@ export type ControlRequest =
       /** one answer per question, each a list of selected labels */
       answers?: string[][];
       decision?: "reply" | "reject";
-    };
+    }
+  | { action: "session"; sessionID: string; op: "rename"; title: string }
+  | { action: "session"; sessionID: string; op: "delete" };
 
 export type Op =
   | { op: "room"; room: Room }

@@ -18,6 +18,8 @@ export interface HubOptions {
   port: number;
   host: string;
   token?: string;
+  /** optional read-only token; requires `token` */
+  viewerToken?: string;
   /** extra host names accepted without a token (e.g. a Tailscale MagicDNS name) */
   allowedHosts?: string[];
   html: string;
@@ -91,6 +93,11 @@ function isControl(body: any): body is ControlRequest {
     return Array.isArray(answers) && answers.length > 0 && answers.length <= 16 &&
       answers.every((a: unknown) => Array.isArray(a) && a.length <= 16 &&
         a.every((v) => typeof v === "string" && v.length <= 500));
+  }
+  if (body.action === "session") {
+    if (typeof body.sessionID !== "string" || !body.sessionID) return false;
+    if (body.op === "delete") return true;
+    return body.op === "rename" && typeof body.title === "string" && !!body.title.trim() && body.title.length <= 200;
   }
   if (body.action === "prompt") {
     // a prompt may target an existing session, or an agent whose session is created on the fly
@@ -173,6 +180,7 @@ export class Hub {
   private team: TeamAgent[] = [];
   private question = false;
   private styles: Record<string, AgentStyle> = {};
+  private budget?: number;
   private auditLog: AuditEntry[] = [];
   private controlHits = new Map<string, number[]>();
 
@@ -203,8 +211,12 @@ export class Hub {
     this.styles = styles ?? {};
   }
 
+  setBudget(budget?: number) {
+    this.budget = Number.isFinite(budget) && budget! > 0 ? budget : undefined;
+  }
+
   private snapshot() {
-    return { ...this.store.snapshot(), team: this.team, roles: this.styles };
+    return { ...this.store.snapshot(), team: this.team, roles: this.styles, budget: this.budget };
   }
 
   /**
@@ -248,6 +260,7 @@ export class Hub {
   private auditDetail(body: ControlRequest): string | undefined {
     if (body.action === "prompt") return `${body.text.length} chars`;
     if (body.action === "question") return body.answers ? body.answers.flat().join(", ").slice(0, 80) : body.decision;
+    if (body.action === "session") return body.op === "rename" ? `rename: ${body.title.slice(0, 60)}` : "delete";
     if (body.action === "permission") {
       const ask = body.sessionID ? this.store.agent(body.sessionID)?.ask : undefined;
       return ask?.title ?? body.requestID;
@@ -323,12 +336,16 @@ export class Hub {
     if (s) await new Promise<void>((r) => s.close(() => r()));
   }
 
-  private authorized(req: IncomingMessage, url: URL): boolean {
+  /** The role of the caller, or undefined when the token does not match. */
+  private auth(req: IncomingMessage, url: URL): { role: "controller" | "viewer"; token?: string } | undefined {
     const token = this.opts.token;
-    if (!token) return true;
+    if (!token) return { role: "controller" };
     const bearer = req.headers.authorization?.replace(/^Bearer\s+/i, "");
     const given = url.searchParams.get("token") ?? bearer ?? readCookie(req, COOKIE);
-    return !!given && safeEqual(given, token);
+    if (!given) return;
+    if (safeEqual(given, token)) return { role: "controller", token: given };
+    if (this.opts.viewerToken && safeEqual(given, this.opts.viewerToken)) return { role: "viewer", token: given };
+    return;
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse) {
@@ -339,8 +356,11 @@ export class Hub {
       return this.send(res, 421, "text/plain; charset=utf-8", "Host not allowed – set a token or add the name to allowedHosts.");
     }
 
+    const auth = this.auth(req, url);
+
     if (path === "/api/control" && req.method === "POST") {
-      if (!this.authorized(req, url)) return this.send(res, 401, "text/plain", "unauthorized");
+      if (!auth) return this.send(res, 401, "text/plain", "unauthorized");
+      if (auth.role !== "controller") return this.send(res, 403, "text/plain", "read-only viewer");
       const nonce = req.headers["x-po-nonce"];
       if (typeof nonce !== "string" || !safeEqual(nonce, this.nonce)) return this.send(res, 403, "text/plain", "bad nonce");
       const allowed = this.controlAllowed(req);
@@ -374,7 +394,7 @@ export class Hub {
 
     if (path === "/api/ingest" && req.method === "POST") {
       // without a token, only same-host opencode processes may push events
-      const ok = this.opts.token ? this.authorized(req, url) : isLoopback(req.socket.remoteAddress);
+      const ok = this.opts.token ? auth?.role === "controller" : isLoopback(req.socket.remoteAddress);
       if (!ok) return this.send(res, 401, "text/plain", "unauthorized");
       // web pages cannot add custom headers cross-origin without a preflight, which is never answered
       if (req.headers[INGEST_HEADER] !== "ingest") return this.send(res, 403, "text/plain", "missing ingest header");
@@ -399,7 +419,7 @@ export class Hub {
       return this.send(res, 204, "text/plain", "");
     }
 
-    if (!this.authorized(req, url)) {
+    if (!auth) {
       return this.send(res, 401, "text/html; charset=utf-8", UNAUTHORIZED_PAGE);
     }
 
@@ -409,7 +429,7 @@ export class Hub {
       const q = url.searchParams.toString();
       res.writeHead(302, {
         ...SECURITY_HEADERS,
-        "set-cookie": `${COOKIE}=${encodeURIComponent(this.opts.token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000`,
+        "set-cookie": `${COOKIE}=${encodeURIComponent(auth.token ?? this.opts.token!)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000`,
         location: (req.url ?? "/").split("?")[0] + (q ? "?" + q : ""),
       });
       return res.end();
@@ -426,8 +446,16 @@ export class Hub {
       case "/app.js":
         return this.send(res, 200, "text/javascript; charset=utf-8", this.opts.js);
       case "/api/caps": {
-        const c = this.controlAllowed(req);
-        return this.send(res, 200, "application/json", JSON.stringify({ control: c.ok, question: c.ok && this.question, reason: c.reason, nonce: c.ok ? this.nonce : undefined }));
+        const allowed = this.controlAllowed(req);
+        const control = auth.role === "controller" && allowed.ok;
+        const reason = auth.role === "viewer" ? "read-only viewer" : control ? undefined : allowed.reason;
+        return this.send(res, 200, "application/json", JSON.stringify({
+          control,
+          question: control && this.question,
+          viewer: auth.role === "viewer",
+          reason,
+          nonce: control ? this.nonce : undefined,
+        }));
       }
       case "/api/state":
         return this.send(res, 200, "application/json", JSON.stringify(this.snapshot()));

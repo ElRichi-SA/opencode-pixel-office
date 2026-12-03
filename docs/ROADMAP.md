@@ -25,10 +25,10 @@ Estimates use S ≤ 2 days, M 3–5 days, L 5–10 days (one developer, includin
 | A7 | Markdown rendering and copy buttons in the conversation | medium | S | low | 0.3 |
 | B1 | Order queue and steering (inbox) | high | M | medium | partial |
 | B2 | Approval policies and audit log | high | M | security | partial |
-| B3 | Cost / token dashboard with budgets | medium | S | low | 0.4 |
-| B4 | Session management (rename, archive, delete) | medium | S | low | 0.4 |
-| B5 | Read-only viewer role / token scopes | medium | M | security | 0.4 |
-| B6 | Search, filters and pinned rooms | medium | S | low | 0.4 |
+| B3 | Cost / token dashboard with budgets | medium | S | low | done |
+| B4 | Session management (rename, archive, delete) | medium | S | low | partial |
+| B5 | Read-only viewer role / token scopes | medium | M | security | done |
+| B6 | Search, filters and pinned rooms | medium | S | low | done |
 | C1 | i18n (en/es) | medium | S | low | 0.5 |
 | C2 | CI matrix + release automation + npm | high | M | low | 0.5 |
 | C3 | E2E and visual regression tests | high | M | low | 0.5 |
@@ -47,6 +47,8 @@ Estimates use S ≤ 2 days, M 3–5 days, L 5–10 days (one developer, includin
 > `question.reply` is still needed for real answers. The base conversation renders plain text; A7 adds formatting
 > and copy actions. B1 ships the queue view, Stop & send and batch approvals; cancelling a queued item waits for a
 > host API. B2 ships the rate limit, the control log and batch approvals; per-project auto-approve policies remain.
+> B3 (usage + budget), B5 (viewer token) and B6 (search/filter/pin) are done. B4 ships rename and delete; the host
+> exposes no archive API yet.
 
 ### A1. Answer questions from the UI (partial: control + fallback shipped)
 
@@ -175,24 +177,24 @@ Acceptance: a markdown-heavy answer is readable, no script or remote content exe
 - Batch approvals (approve all pending in a room) with explicit confirmation.
 - Rate limit `/api/control` (e.g. 20 req/10 s per nonce/IP) and return 429.
 
-### B3. Cost / token dashboard (medium, S)
+### B3. Cost / token dashboard (done)
 
 Aggregate existing `session.usage.updated` data: per room, per agent, per day; estimated cost; optional
 budget warning (banner only, no automatic stop). Pure client-side computation over the timeline data.
 
-### B4. Session management (medium, S)
+### B4. Session management (partial: rename + delete)
 
 Rename, archive (hide from tabs) and delete sessions from the panel, behind a confirmation. Uses
 `ctx.session.update/remove`; emit the corresponding ops so other viewers update. Deletion of a root
 session removes its room in the store.
 
-### B5. Read-only viewer role / token scopes (medium, M)
+### B5. Read-only viewer role / token scopes (done)
 
 Two tokens or a `role` claim: `viewer` (SSE/state only, no `/api/control`) and `controller`. Useful for
 wall displays, phones and dashboards. Keep the nonce requirement; add tests that a viewer token gets 403
 on every mutating route.
 
-### B6. Search, filters and pinned rooms (medium, S)
+### B6. Search, filters and pinned rooms (done)
 
 Search agents/rooms by name or directory; filters "waiting", "failed", "busy"; pin rooms so *Follow*
 does not move away. Persist in `localStorage` only.
@@ -253,4 +255,4 @@ Seasonal/day-night skins, zoom levels, high-contrast theme; all procedural, no e
 2. **A1 fallback + upstream PR**, **A2** → A2 and the A1 fallback are done; the upstream PR remains.
 3. **B1 + B2** → queue, Stop & send, batch approvals, control log and rate limit are done; cancel/policies remain.
 4. **C2 + C3** → make releases and regressions safe before growing the surface.
-5. **A3, A6, B3–B6, C1, C4–C6** as capacity allows.
+5. **A3, A6, B3–B6, C1, C4–C6** as capacity allows (B3, B5 and B6 are done; B4 is partial).

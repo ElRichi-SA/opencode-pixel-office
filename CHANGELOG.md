@@ -31,6 +31,14 @@ All notable changes to this project are documented here. The format follows
 - **Control log and rate limit.** The hub records the last 200 controls (action, session, decision, error, client)
   and serves them at `GET /api/audit`; the panel shows them under *Control log*. `/api/control` allows 30 requests
   per 10 seconds per client and returns `429` with `Retry-After`.
+- **Usage and budget.** The panel aggregates tokens and cost per room and across all rooms, lists the top agents,
+  and warns when the optional `budget` (USD) is exceeded. Informational only.
+- **Search, filters and pinned rooms.** Header search across rooms/projects/agents, an all/waiting/failed/busy
+  filter that keeps ancestor rows, and a Pin button that keeps *Follow* on the chosen room.
+- **Session actions.** Inline rename and two-click delete in the detail header, routed through `session.update` /
+  `session.remove` (V1 fallback included).
+- **Read-only viewer token.** `viewerToken` can read state, conversations, transcripts and the control log but every
+  mutating route returns 403; the UI shows a read-only badge and hides controls.
 - **Keyboard, screen-reader and mobile pass.** `Enter` sends an order, `Shift+Enter` adds a line, `Esc` clears the
   selection; visible focus rings, `aria-current` on selections, live regions for control feedback and the
   attention count; `prefers-reduced-motion` stops blinking and makes characters teleport; on phones the header
@@ -38,9 +46,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- The test suite now covers 89 cases, including notifications, the conversation API/cache and keyboard/ARIA
+- The test suite now covers 92 cases, including notifications, the conversation API/cache and keyboard/ARIA
   behaviour in the panel, agent-style validation, question answers, the order queue, batch approvals, the
-  control log and the rate limit.
+  control log, the rate limit, viewer roles, usage, filters and session actions.
 
 ## [0.2.0] – 2026-12-02
 

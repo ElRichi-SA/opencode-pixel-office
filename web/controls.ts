@@ -3,6 +3,7 @@ import type { ControlRequest } from "../src/types.ts";
 export interface Capabilities {
   control: boolean;
   question?: boolean;
+  viewer?: boolean;
   reason?: string;
   nonce?: string;
 }

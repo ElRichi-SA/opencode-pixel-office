@@ -56,6 +56,10 @@
       .opts label { display: flex; gap: 5px; align-items: center; cursor: pointer; }
       .opts input { accent-color: var(--accent); }
       .conn { width: 10px; height: 10px; background: #868e96; flex: none; box-shadow: 0 0 0 2px #0a0810; }
+      .role-badge { color: #ffa94d; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; }
+      .hsearch, .hfilter { background: var(--panel-2); color: var(--text); border: 0; box-shadow: 0 0 0 2px var(--line); font: inherit; font-size: 12px; padding: 3px 6px; }
+      .hsearch { width: 130px; }
+      .hfilter { padding: 2px 4px; }
       .conn.ok { background: #51cf66; }
       .conn.bad { background: #ff6b6b; animation: blink 1s steps(2) infinite; }
       @keyframes blink { 50% { opacity: 0.25; } }
@@ -90,7 +94,16 @@
       .attention-row.failure { border-left-color: #ff6b6b; }
       .attention-row.inactive { border-left-color: #b197fc; }
       .attention-context { color: var(--muted); font-size: 11px; }
-      #audit { border-bottom: 2px solid var(--line); }
+      #audit, #usage { border-bottom: 2px solid var(--line); }
+      #usage summary { padding: 10px 14px; color: var(--muted); cursor: pointer; }
+      #usage-total { color: var(--accent); }
+      #usage-list { max-height: 24vh; overflow-y: auto; }
+      .usage-stats { display: flex; flex-direction: column; gap: 2px; padding: 4px 14px 8px; font-size: 12px; }
+      .usage-table { border-top: 1px solid var(--line); }
+      .usage-row { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; padding: 4px 14px; font-size: 12px; border-bottom: 1px solid var(--line); }
+      .usage-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .usage-tokens { color: var(--muted); }
+      .usage-cost { color: var(--accent); }
       #audit summary { padding: 10px 14px; color: var(--muted); cursor: pointer; }
       #audit-list { max-height: 22vh; overflow-y: auto; }
       .audit-row { padding: 6px 14px; border-top: 1px solid var(--line); font-size: 12px; }
@@ -104,8 +117,9 @@
       #connection-warning { grid-row: 1; }
       #attention { grid-row: 2; }
       #audit { grid-row: 3; }
-      #agents { grid-row: 4; }
-      #detail { grid-row: 5; }
+      #usage { grid-row: 4; }
+      #agents { grid-row: 5; }
+      #detail { grid-row: 6; }
       .hbtn { background: var(--panel-2); color: var(--text); border: 0; box-shadow: var(--px); font: inherit; padding: 3px 9px; cursor: pointer; }
       .hbtn.active { box-shadow: 0 0 0 2px var(--accent), 3px 3px 0 0 #0a0810; }
       .breakroom { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 14px 6px; }
@@ -135,6 +149,8 @@
       .tx-meta .tag { margin-left: auto; color: #8ce99a; }
       .tx-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.45; }
       .batch { padding: 0 14px 6px; }
+      .session-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+      .session-actions input.rename { flex: 1; min-width: 0; background: #0f0c17; color: var(--text); border: 0; box-shadow: 0 0 0 2px var(--line); font: inherit; padding: 3px 6px; }
       .queue { margin: 8px 0; padding: 8px 10px; background: var(--panel-2); box-shadow: 0 0 0 1px var(--line); }
       .queue-head { display: flex; justify-content: space-between; align-items: baseline; }
       .queue-head h4 { margin: 0; }
@@ -158,7 +174,7 @@
       .hint-p { padding: 8px 0; }
       #stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: radial-gradient(ellipse at center, #1a1527 0%, var(--bg) 70%); }
       #office { position: absolute; inset: 0; image-rendering: pixelated; }
-      aside { background: var(--panel); border-left: 2px solid var(--line); display: grid; grid-template-rows: auto auto auto auto minmax(90px, 1fr); min-height: 0; }
+      aside { background: var(--panel); border-left: 2px solid var(--line); display: grid; grid-template-rows: auto auto auto auto auto minmax(90px, 1fr); min-height: 0; }
       #agents { max-height: 42vh; overflow-y: auto; border-bottom: 2px solid var(--line); padding: 4px 0 8px; }
       .list-head { display: flex; justify-content: space-between; align-items: baseline; padding: 8px 14px 6px; color: var(--accent); text-transform: uppercase; letter-spacing: 1px; font-size: 13px; }
       .muted-inline { color: var(--muted); text-transform: none; letter-spacing: 0; font-size: 12px; }
@@ -231,10 +247,10 @@
         aside { display: flex; flex-direction: column; border-left: 0; border-top: 2px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
         body.has-selection #detail { order: -1; border-bottom: 2px solid var(--line); }
         #agents { max-height: none; }
-        #audit-list { max-height: 40vh; }
+        #audit-list, #usage-list { max-height: 40vh; }
         #detail { overflow: visible; }
         .opts { justify-content: flex-start; white-space: normal; }
-        .hbtn, .tab, .chip { min-height: 36px; }
+        .hbtn, .tab, .chip, .hsearch, .hfilter { min-height: 36px; }
         .agent { min-height: 46px; }
         .composer textarea.order { font-size: 16px; }
         #attention-list { max-height: 40vh; }
@@ -251,10 +267,19 @@
         <button id="attention-button" class="hbtn" aria-controls="attention">Needs attention <span id="attention-count" aria-live="polite">0</span></button>
         <button id="notify" class="hbtn" aria-pressed="false" title="Enable browser notifications">🔔 Alerts</button>
         <button id="building" class="hbtn" title="Building overview">▤ Building</button>
+        <input id="search" class="hsearch" type="search" placeholder="Search" aria-label="Search agents or rooms" />
+        <select id="filter" class="hfilter" aria-label="Filter by status">
+          <option value="all">All states</option>
+          <option value="waiting">Waiting</option>
+          <option value="failed">Failed</option>
+          <option value="busy">Busy</option>
+        </select>
+        <button id="pin" class="hbtn" aria-pressed="false" title="Keep this room selected while following">📌 Pin</button>
         <label title="Threads from the boss to everyone working"><input type="checkbox" id="threads" /> Threads</label>
         <label><input type="checkbox" id="timeline-toggle" /> Timeline</label>
         <label><input type="checkbox" id="follow" /> Follow</label>
         <label><input type="checkbox" id="show-all" /> All</label>
+        <span id="role" class="role-badge" hidden>read-only</span>
         <span id="conn" class="conn" title="connecting…"></span>
       </div>
     </header>
@@ -272,6 +297,10 @@
         <details id="audit">
           <summary>Control log <span id="audit-count">0</span></summary>
           <div id="audit-list"></div>
+        </details>
+        <details id="usage">
+          <summary>Usage <span id="usage-total">—</span></summary>
+          <div id="usage-list"></div>
         </details>
         <div id="agents"></div>
         <div id="detail"></div>

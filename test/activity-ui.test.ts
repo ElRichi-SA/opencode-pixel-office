@@ -48,7 +48,7 @@ test("archived detail remains readable and contains no approval or stop controls
   const state = new ClientState(); state.load(store.snapshot());
   const panel = new Panel(state, {
     selectRoom: () => {}, select: () => {}, control: async () => { assert.fail("archive is read-only"); },
-    caps: () => ({ control: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [], transcript: () => undefined,
+    caps: () => ({ control: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [], search: () => "", filter: () => "all" as const, transcript: () => undefined,
   });
   panel.render("root", "child");
   const detail = elements.get("detail")!;

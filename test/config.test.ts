@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadConfig } from "../src/config.ts";
 
-const defaults = { port: 4777, host: "127.0.0.1", token: undefined, allowedHosts: [], debug: false, agentStyles: {} };
+const defaults = { port: 4777, host: "127.0.0.1", token: undefined, allowedHosts: [], debug: false, agentStyles: {}, budget: undefined, viewerToken: undefined };
 
 test("config precedence: env > plugin options > pixel-office.json > defaults", () => {
   assert.deepEqual(loadConfig({}, {}, {}), defaults);
@@ -49,4 +49,14 @@ test("agent styles are validated and configured names win over invalid entries",
 
   const opts = loadConfig({ agents: { mine: { label: "Mine" } } }, {}, { agents: { file: { label: "File" } } }).agentStyles;
   assert.deepEqual(Object.keys(opts), ["mine"]);
+});
+
+test("viewer tokens require a distinct control token, and budgets must be positive", () => {
+  assert.equal(loadConfig({}, {}, { token: "ctrl", viewerToken: "view" }).viewerToken, "view");
+  assert.equal(loadConfig({}, {}, { token: "same", viewerToken: "same" }).viewerToken, undefined);
+  assert.equal(loadConfig({}, {}, { viewerToken: "view" }).viewerToken, undefined);
+  assert.equal(loadConfig({ token: "a", viewerToken: "b" }, {}, {}).viewerToken, "b");
+  assert.equal(loadConfig({}, {}, { budget: 5 }).budget, 5);
+  assert.equal(loadConfig({}, {}, { budget: -1 }).budget, undefined);
+  assert.equal(loadConfig({}, {}, { budget: "abc" }).budget, undefined);
 });

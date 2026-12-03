@@ -15,6 +15,8 @@ export class ClientState {
   team: TeamAgent[] = [];
   /** per-agent seat/look overrides from the config */
   roles: Record<string, AgentStyle> = {};
+  /** optional USD budget from the config */
+  budget?: number;
   connected = false;
   /** true once a snapshot (plain or SSE) has been applied */
   loaded = false;
@@ -33,6 +35,7 @@ export class ClientState {
     this.historyTruncated = s.historyTruncated ?? false;
     this.team = s.team ?? [];
     this.roles = s.roles ?? {};
+    this.budget = s.budget;
     this.skew = Date.now() - s.now;
     for (const r of s.rooms) this.rooms.set(r.id, r);
     for (const { feed, ...a } of s.agents) {

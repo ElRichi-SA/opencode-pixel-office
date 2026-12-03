@@ -15,7 +15,7 @@ test("approval buttons follow request/session identity while unchanged buttons r
   const requests: ControlRequest[] = [];
   const panel = new Panel(state, {
     selectRoom: () => {}, select: () => {}, control: async (req) => { requests.push(req); },
-    caps: () => ({ control: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [], transcript: () => undefined,
+    caps: () => ({ control: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [], search: () => "", filter: () => "all" as const, transcript: () => undefined,
   });
   function render(sessionID: string, requestID: string) {
     store.apply({ type: "permission.asked", properties: { sessionID, id: requestID, permission: "bash", patterns: ["npm test"] } });
@@ -51,7 +51,7 @@ test("configured agents are listed before they run, and orders can be sent to th
   let touched = 0;
   const panel = new Panel(state, {
     selectRoom: () => {}, select: () => {}, control: async (req) => { requests.push(req); },
-    caps: () => ({ control: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [], transcript: () => undefined,
+    caps: () => ({ control: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [], search: () => "", filter: () => "all" as const, transcript: () => undefined,
     touch: () => { touched++; },
   });
   panel.render("r", undefined);
@@ -92,7 +92,7 @@ test("conversation renders the complete answer, not the 90-character snippet", a
   const answer = "La respuesta completa del orquestador. ".repeat(20);
   const panel = new Panel(state, {
     selectRoom: () => {}, select: () => {}, control: async () => {},
-    caps: () => ({ control: true }), workerName: () => "Otto", personInfo: () => undefined, roster: () => [],
+    caps: () => ({ control: true }), workerName: () => "Otto", personInfo: () => undefined, roster: () => [], search: () => "", filter: () => "all" as const,
     transcript: () => ({
       truncated: false,
       entries: [
@@ -120,7 +120,7 @@ test("composer sends with Enter, keeps Shift+Enter for newlines, and labels its 
   const requests: ControlRequest[] = [];
   const panel = new Panel(state, {
     selectRoom: () => {}, select: () => {}, control: async (req) => { requests.push(req); },
-    caps: () => ({ control: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [],
+    caps: () => ({ control: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [], search: () => "", filter: () => "all" as const,
     transcript: () => undefined,
   });
   panel.render(undefined, "t:jefe-oficina");
@@ -154,7 +154,7 @@ test("questions can be answered from the panel when the host supports it", async
   const requests: ControlRequest[] = [];
   const panel = new Panel(state, {
     selectRoom: () => {}, select: () => {}, control: async (req) => { requests.push(req); },
-    caps: () => ({ control: true, question: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [],
+    caps: () => ({ control: true, question: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [], search: () => "", filter: () => "all" as const,
     transcript: () => undefined,
   });
   panel.render("s", "s");
@@ -177,7 +177,7 @@ test("multi-select questions collect answers and fall back to copying without th
   let touched = 0;
   const panel = new Panel(state, {
     selectRoom: () => {}, select: () => {}, control: async (req) => { requests.push(req); },
-    caps: () => ({ control: true, question: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [],
+    caps: () => ({ control: true, question: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [], search: () => "", filter: () => "all" as const,
     transcript: () => undefined, touch: () => { touched++; },
   });
   panel.render("s", "s");
@@ -195,7 +195,7 @@ test("multi-select questions collect answers and fall back to copying without th
   state2.load(store.snapshot());
   const fallback = new Panel(state2, {
     selectRoom: () => {}, select: () => {}, control: async () => { assert.fail("no question control"); },
-    caps: () => ({ control: true, question: false }), workerName: () => undefined, personInfo: () => undefined, roster: () => [],
+    caps: () => ({ control: true, question: false }), workerName: () => undefined, personInfo: () => undefined, roster: () => [], search: () => "", filter: () => "all" as const,
     transcript: () => undefined,
   });
   fallback.render("s", "s");
@@ -216,7 +216,7 @@ test("queued orders are listed and Stop & send interrupts before prompting", asy
   const requests: ControlRequest[] = [];
   const panel = new Panel(state, {
     selectRoom: () => {}, select: () => {}, control: async (req) => { requests.push(req); },
-    caps: () => ({ control: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [],
+    caps: () => ({ control: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [], search: () => "", filter: () => "all" as const,
     transcript: () => undefined,
   });
   panel.render("s", "s");
@@ -248,7 +248,7 @@ test("batch approvals require a second click and answer every pending permission
   const requests: ControlRequest[] = [];
   const panel = new Panel(state, {
     selectRoom: () => {}, select: () => {}, control: async (req) => { requests.push(req); },
-    caps: () => ({ control: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [],
+    caps: () => ({ control: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [], search: () => "", filter: () => "all" as const,
     transcript: () => undefined,
   });
   panel.render("r", undefined);
@@ -261,4 +261,45 @@ test("batch approvals require a second click and answer every pending permission
     { action: "permission", sessionID: "a", requestID: "p-a", decision: "once" },
     { action: "permission", sessionID: "b", requestID: "p-b", decision: "once" },
   ]);
+});
+
+test("search and status filters narrow agents and rooms", async (t) => {
+  const elements = installDOM(t);
+  const store = new Store();
+  store.apply({ type: "session.created", properties: { info: { id: "r", title: "Sprint", directory: "/home/dev/app" } } });
+  for (const [id, agent] of [["a", "backend-dev"], ["b", "frontend-dev"]] as const) {
+    store.apply({ type: "session.created", properties: { info: { id, parentID: "r", agent, title: agent } } });
+    store.apply({ type: "session.status", properties: { sessionID: id, status: { type: "busy" } } });
+  }
+  store.apply({ type: "permission.asked", properties: { sessionID: "a", id: "p", permission: "bash" } });
+  const state = new ClientState();
+  state.load(store.snapshot());
+  let query = "";
+  let mode: "all" | "waiting" | "failed" | "busy" = "all";
+  const panel = new Panel(state, {
+    selectRoom: () => {}, select: () => {}, control: async () => {},
+    caps: () => ({ control: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [],
+    search: () => query, filter: () => mode, transcript: () => undefined,
+  });
+
+  panel.render("r", undefined);
+  assert.match(elements.get("agents")!.textContent, /backend-dev/);
+  assert.match(elements.get("agents")!.textContent, /frontend-dev/);
+
+  query = "backend";
+  panel.render("r", undefined);
+  assert.match(elements.get("agents")!.textContent, /backend-dev/);
+  assert.doesNotMatch(elements.get("agents")!.textContent, /frontend-dev/);
+  assert.equal(panel.visibleRooms("r").length, 1);
+
+  query = "";
+  mode = "waiting";
+  panel.render("r", undefined);
+  assert.match(elements.get("agents")!.textContent, /backend-dev/);
+  assert.doesNotMatch(elements.get("agents")!.textContent, /frontend-dev/);
+
+  mode = "failed";
+  panel.render("r", undefined);
+  assert.match(elements.get("agents")!.textContent, /No matching assignments/);
+  assert.equal(panel.visibleRooms("r").length, 0);
 });

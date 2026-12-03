@@ -72,6 +72,12 @@ const server: Plugin = async (input, options) => {
   const source = inst.addController(async (req) => {
     if (req.action === "interrupt") {
       checkControlResult(await c.session.abort({ path: { id: req.sessionID }, throwOnError: true }));
+    } else if (req.action === "session") {
+      if (req.op === "delete") {
+        checkControlResult(await c.session.delete({ path: { id: req.sessionID }, throwOnError: true }));
+      } else {
+        checkControlResult(await c.session.update({ path: { id: req.sessionID }, body: { title: req.title }, throwOnError: true }));
+      }
     } else if (req.action === "question") {
       if (typeof c.question?.reply !== "function") throw new Error("question.reply is not available in this opencode version; answer in the terminal");
       if (req.decision === "reject") {
@@ -128,6 +134,14 @@ const setup = async (ctx: any): Promise<() => Promise<void>> => {
     if (req.action === "interrupt") {
       if (typeof ctx.session?.interrupt !== "function") throw new Error("session.interrupt is not available");
       checkControlResult(await ctx.session.interrupt({ sessionID: req.sessionID, resume: false }));
+    } else if (req.action === "session") {
+      if (req.op === "delete") {
+        if (typeof ctx.session?.remove !== "function") throw new Error("session.remove is not available");
+        checkControlResult(await ctx.session.remove({ sessionID: req.sessionID }));
+      } else {
+        if (typeof ctx.session?.update !== "function") throw new Error("session.update is not available");
+        checkControlResult(await ctx.session.update({ sessionID: req.sessionID, title: req.title }));
+      }
     } else if (req.action === "question") {
       if (typeof ctx.question?.reply !== "function") throw new Error("question.reply is not available in this opencode version; answer in the terminal");
       if (req.decision === "reject") {

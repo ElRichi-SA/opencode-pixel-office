@@ -56,6 +56,10 @@ has nothing to do takes a break in the lounge.
 | 📜 **Full conversations** | Read the complete final answer of the orchestrator and every subagent, plus your own prompts, right in the panel – no more switching to opencode to see the rest. |
 | 🔔 **Alerts** | Browser notifications for approvals, questions and failures (and stuck agents), plus a pending-count tab title. Optional chime; one click to enable. |
 | 📥 **Queued orders & control log** | See the prompts the host has accepted but not delivered, stop a run and send the next order in one click, approve all pending permissions, and inspect every control the UI sent. |
+| 📊 **Usage & budget** | Tokens and cost for the current room and all rooms, with an optional USD budget warning. |
+| 🔎 **Search, filters & pins** | Search rooms and agents, filter by waiting/failed/busy, and pin a room so *Follow* stays on it. |
+| 🛠 **Session actions** | Rename a session inline or delete it behind a two-click confirmation. |
+| 👁 **Read-only viewer token** | Share a wall display or phone view that can see everything but cannot approve, stop or send. |
 | 🔎 **Needs attention** | One queue across all rooms: approvals and questions, unresolved failures and agents with no activity for 10 minutes. |
 | 🧵 **Threads & timeline** | Who delegated to whom, plus working / waiting / retrying / idle / failed intervals with work and wait totals. |
 | 🏢 **Building** | One floor per project folder, one office per session, an elevator in between. |
@@ -100,7 +104,8 @@ Version `0.2.0` focuses on opencode **2.4.x** (the V2 plugin host), whose event 
   send the first order.
 - **Tests.** `npm test` now covers the V2 question/permission shapes, agent prompts and routing, the hardened JSON
   endpoints, the team snapshot, both composer paths, the conversation cache/API, notifications, agent styles,
-  the order queue, batch approvals, the control log and the rate limit: **89 tests**.
+  the order queue, batch approvals, the control log, the rate limit, viewer roles, usage, filters and session
+  actions: **92 tests**.
 - **Full conversations (unreleased).** The agent panel shows every user prompt and the complete replies under
   *Conversation* (`GET /api/transcript`), with the final answer marked. The live snapshot stays small and the store
   keeps up to 200 messages / 120k characters per agent. V2 user prompts are taken from `session.inbox.enqueued`
@@ -116,6 +121,10 @@ Version `0.2.0` focuses on opencode **2.4.x** (the V2 plugin host), whose event 
   a zone/desk, label, shirt and accessory; their sessions bind to those people instead of appearing as temps, and
   unused fictional staff step aside when a zone is full.
 
+- **Usage, filters, pins and session actions (unreleased).** Per-room/all-room token and cost totals with an
+  optional budget warning; search, waiting/failed/busy filters and a pinned room for *Follow*; inline rename and
+  two-click delete; plus a read-only `viewerToken` that can never control the office.
+
 ### Still from upstream
 
 - Question *answers* need `question.reply`. The current 2.4.x plugin API only exposes permission replies; the fork
@@ -124,6 +133,7 @@ Version `0.2.0` focuses on opencode **2.4.x** (the V2 plugin host), whose event 
   the plugin hot-reloads.
 - Queued prompts can be listed but not cancelled: the plugin host exposes no cancel API (the HTTP inbox endpoint
   is not available to plugins yet).
+- Archiving a session is not exposed by the plugin API yet; rename and delete are.
 
 Upstream project, issues and original documentation:
 [gingerthighs/opencode-pixel-office](https://github.com/gingerthighs/opencode-pixel-office).
@@ -254,6 +264,8 @@ Settings are read in this order (first one wins):
 | `token` | `PIXEL_OFFICE_TOKEN` | – | open the URL once with `?token=…`, the browser keeps it in a cookie |
 | `allowedHosts` | `PIXEL_OFFICE_ALLOWED_HOSTS` | `[]` | host names allowed without a token (e.g. `box.tail1234.ts.net`); `localhost` and IP addresses always work. Env: comma-separated |
 | `debug` | `PIXEL_OFFICE_DEBUG` | `false` | write event samples to `pixel-office-events.jsonl` for diagnosis (see [Troubleshooting](#-troubleshooting)) |
+| `viewerToken` | `PIXEL_OFFICE_VIEWER_TOKEN` | – | read-only token (requires `token`); viewers can read but every control is rejected |
+| `budget` | `PIXEL_OFFICE_BUDGET` | – | optional USD budget; the usage panel only warns, it never stops an agent |
 | `agents` | – | – | per-agent desk and look: `{ "zone": "workbench", "label": "Backend", "shirt": "#68a063", "acc": "hardhat", "accColor": "#fcc419" }` |
 
 ```json
@@ -342,6 +354,23 @@ clears it; deleting a session removes its record. Nothing is written to disk.
 - **Control log:** every control the UI sends (approval, stop, order, answer, rate limit) is recorded in memory by
   the hub and listed under *Control log* with time, target, decision and errors. The log never stores prompt text.
 
+### Search, filters and pins
+
+The header has a search box, a status filter (*all / waiting / failed / busy*) and a **Pin** button. Search matches
+room titles, project folders, agent names and session titles; the status filter keeps rooms that contain at least
+one matching agent, and matching subagents keep their parent rows so the tree stays readable. A pinned room wins
+over *Follow*'s "most recently busy" choice until you unpin it or pick another room.
+
+### Session actions
+
+Select an agent to get **Rename** (inline input with Save/Cancel) and **Delete** (armed on the first click, removed
+on the second) in the detail header. Deleting a root session removes its room; archived sessions are read-only.
+
+### Usage and budget
+
+The **Usage** section shows tokens and cost for the current room, the same totals for all rooms, and the top agents
+by cost. Set `"budget": 1.5` in `pixel-office.json` (USD) to get an *exceeded* warning; it is informational only.
+
 ### Conversation
 
 Select an agent and the panel shows its **Conversation** under the stats: the user prompts and the agent's
@@ -426,6 +455,9 @@ Otto always takes the main session of a room. Subagents go to the matching free 
   random per-process token. Its credentials never appear in UI snapshots.
 - **Rate limit:** `/api/control` allows 30 requests per 10 seconds per client and answers `429` with `Retry-After`
   beyond that. The control log is kept in memory (200 entries) and disappears when the plugin restarts.
+- **Viewer token:** when `viewerToken` is set, that token can read the office, conversations and control log but
+  every mutating route returns `403`; only `token` can approve, stop, prompt or delete. The cookie keeps whichever
+  token was used, so a viewer link never upgrades itself.
 - **Token file:** the installer writes `pixel-office.json` with mode `600` (readable by you only).
 - **No third parties:** the font is embedded and the page loads nothing from other servers (strict CSP).
 - **Debug sampling** is off by default (see [Troubleshooting](#-troubleshooting)).

@@ -111,6 +111,9 @@ export interface PanelCallbacks {
   workerName(agentId: string): string | undefined;
   personInfo(key: string): PersonInfo | undefined;
   roster(): PersonInfo[];
+  /** current search text and status filter (header controls) */
+  search(): string;
+  filter(): "all" | "waiting" | "failed" | "busy";
   /** full conversation for a session, fetched lazily by revision */
   transcript(id: string, rev?: number): TranscriptView | undefined;
   /** force a re-render after local UI changes (e.g. control feedback) */
@@ -132,6 +135,11 @@ export class Panel {
   private answers = new Map<string, Set<string>>();
   /** batch approval armed until this timestamp */
   private armedAll = 0;
+  /** inline session rename state */
+  private renaming?: string;
+  private renameDraft = "";
+  /** delete confirmation per session */
+  private deleteArmed = new Map<string, number>();
 
   constructor(state: ClientState, cb: PanelCallbacks) {
     this.state = state;
@@ -140,8 +148,49 @@ export class Panel {
 
   visibleRooms(current?: string): Room[] {
     const all = this.state.sortedRooms();
-    if (this.showAll.checked) return all;
-    return all.filter((r) => r.id === current || this.state.age(r.updatedAt) < STALE_ROOM || this.state.roomBusy(r.id));
+    const base = this.showAll.checked ? all : all.filter((r) => r.id === current || this.state.age(r.updatedAt) < STALE_ROOM || this.state.roomBusy(r.id));
+    return base.filter((r) => this.roomMatches(r));
+  }
+
+  private statusMatches(a: Agent, mode: string): boolean {
+    if (mode === "waiting") return a.waiting;
+    if (mode === "failed") return a.status === "error" || !!a.failure;
+    if (mode === "busy") return a.status === "busy" || a.status === "retry";
+    return true;
+  }
+
+  private roomMatches(room: Room): boolean {
+    const query = this.cb.search().trim().toLowerCase();
+    const mode = this.cb.filter();
+    const agents = this.state.roomAgents(room.id);
+    const text = [room.title, room.directory, ...agents.map((a) => `${a.name} ${a.title ?? ""}`)].join(" ").toLowerCase();
+    const queryHit = !query || text.includes(query);
+    const statusHit = mode === "all" || agents.some((a) => this.statusMatches(a, mode));
+    return queryHit && statusHit;
+  }
+
+  private agentMatches(a: Agent): boolean {
+    const query = this.cb.search().trim().toLowerCase();
+    const mode = this.cb.filter();
+    if (!this.statusMatches(a, mode)) return false;
+    if (!query) return true;
+    const room = this.state.rooms.get(a.roomId);
+    return [a.name, a.title ?? "", room?.title ?? "", room?.directory ?? ""].join(" ").toLowerCase().includes(query);
+  }
+
+  /** Filter rows but keep ancestors, so a matching subagent still shows its branch. */
+  private filterAgents(all: Agent[]): Agent[] {
+    if (!this.cb.search().trim() && this.cb.filter() === "all") return all;
+    const byId = new Map(all.map((a) => [a.id, a]));
+    const keep = new Set(all.filter((a) => this.agentMatches(a)));
+    for (const a of [...keep]) {
+      let parent = a.parentId ? byId.get(a.parentId) : undefined;
+      while (parent) {
+        keep.add(parent);
+        parent = parent.parentId ? byId.get(parent.parentId) : undefined;
+      }
+    }
+    return all.filter((a) => keep.has(a));
   }
 
   render(roomId: string | undefined, selected: string | undefined) {
@@ -171,7 +220,7 @@ export class Panel {
   }
 
   private renderList(roomId: string | undefined, selected?: string) {
-    const agents = roomId ? this.state.roomAgents(roomId) : [];
+    const agents = this.filterAgents(roomId ? this.state.roomAgents(roomId) : []);
     const kids = new Map<string | undefined, Agent[]>();
     for (const a of agents) {
       const p = a.parentId && agents.some((x) => x.id === a.parentId) ? a.parentId : undefined;
@@ -190,7 +239,7 @@ export class Panel {
     head.append(el("span", "", "Assignments"), el("span", "muted-inline", `${busy} active · ${agents.length} total`));
     const pending = agents.filter((a) => a.waiting && a.ask?.kind === "permission" && a.ask.id);
     const nodes: HTMLElement[] = [head];
-    if (pending.length) {
+    if (pending.length && this.cb.caps().control) {
       const armed = this.armedAll > Date.now();
       const batch = el("div", "batch");
       const b = el("button", "btn ok2", armed ? `Approve ${pending.length} request${pending.length === 1 ? "" : "s"}?` : `Approve all (${pending.length})`);
@@ -209,7 +258,8 @@ export class Panel {
       batch.append(b);
       nodes.push(batch);
     }
-    nodes.push(...(rows.length ? rows : [el("div", "muted", "No assignments right now.")]));
+    const filtering = !!this.cb.search().trim() || this.cb.filter() !== "all";
+    nodes.push(...(rows.length ? rows : [el("div", "muted", filtering ? "No matching assignments." : "No assignments right now.")]));
 
     const off = this.cb.roster().filter((p) => !p.agentId);
     if (off.length) {
@@ -426,6 +476,7 @@ export class Panel {
     if (archived) headParts.push(el("div", "muted-inline", `Archived · ${a.outcome ?? "completed"} · read-only`));
     if (a.failure) headParts.push(el("div", "fb err", a.failure.message));
     if (a.title) headParts.push(el("div", "d-title", a.title));
+    if (!archived && this.cb.caps().control) headParts.push(this.sessionActions(a));
     if (worker && worker.status && a.status !== "busy") headParts.push(el("div", "muted-inline", worker.status));
     swap(secHead, headParts);
 
@@ -556,6 +607,56 @@ export class Panel {
     });
     box.append(list);
     return box;
+  }
+
+  private sessionActions(a: Agent): HTMLElement {
+    const row = el("div", "session-actions");
+    if (this.renaming === a.id) {
+      const input = el("input", "rename");
+      input.value = this.renameDraft;
+      input.setAttribute("aria-label", "Session title");
+      input.oninput = () => (this.renameDraft = input.value);
+      const save = el("button", "btn ok", "Save");
+      save.setAttribute("type", "button");
+      save.onclick = () => {
+        const title = input.value.trim();
+        if (!title) {
+          input.focus();
+          return;
+        }
+        this.renaming = undefined;
+        this.run(a.id, { action: "session", sessionID: a.id, op: "rename", title }, "renamed");
+      };
+      const cancel = el("button", "btn", "Cancel");
+      cancel.setAttribute("type", "button");
+      cancel.onclick = () => {
+        this.renaming = undefined;
+        this.cb.touch?.();
+      };
+      row.append(input, save, cancel);
+      return row;
+    }
+    const rename = el("button", "btn", "Rename");
+    rename.setAttribute("type", "button");
+    rename.onclick = () => {
+      this.renaming = a.id;
+      this.renameDraft = a.title ?? "";
+      this.cb.touch?.();
+    };
+    const armed = (this.deleteArmed.get(a.id) ?? 0) > Date.now();
+    const remove = el("button", "btn no", armed ? "Really delete?" : "Delete");
+    remove.setAttribute("type", "button");
+    remove.onclick = () => {
+      if (!armed) {
+        this.deleteArmed.set(a.id, Date.now() + 3000);
+        this.cb.touch?.();
+        return;
+      }
+      this.deleteArmed.delete(a.id);
+      this.run(a.id, { action: "session", sessionID: a.id, op: "delete" }, "deleted");
+    };
+    row.append(rename, remove);
+    return row;
   }
 
   private queueBox(a: Agent): HTMLElement {

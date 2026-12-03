@@ -247,3 +247,46 @@ test("control requests are audited and rate limited per client", async (t) => {
   assert.equal(entries[0].action, "rate-limit");
   assert.equal(entries[0].ok, false);
 });
+
+test("a viewer token can read the office but never control it", async (t) => {
+  const store = new Store();
+  store.apply({ type: "session.created", properties: { info: { id: "s" } } });
+  const hub = new Hub(store, { port: 0, host: "127.0.0.1", token: "ctl", viewerToken: "view", html: "", js: "" });
+  hub.setController(async () => {});
+  t.after(() => hub.close());
+  await hub.listen();
+
+  const viewer = { authorization: "Bearer view" };
+  const controller = { authorization: "Bearer ctl" };
+  const vcaps = JSON.parse((await http(hub.port, "/api/caps", { headers: viewer })).body);
+  assert.equal(vcaps.control, false);
+  assert.equal(vcaps.viewer, true);
+  assert.equal(vcaps.nonce, undefined);
+  assert.equal((await http(hub.port, "/api/state", { headers: viewer })).status, 200);
+  assert.equal((await http(hub.port, "/api/audit", { headers: viewer })).status, 200);
+  assert.equal((await http(hub.port, "/api/transcript?id=s", { headers: viewer })).status, 200);
+  const denied = await http(hub.port, "/api/control", {
+    method: "POST",
+    headers: { ...viewer, "x-po-nonce": "whatever", "content-type": "application/json" },
+    body: { action: "interrupt", sessionID: "s" },
+  });
+  assert.equal(denied.status, 403);
+  assert.match(denied.body, /read-only/);
+  const ingest = await http(hub.port, "/api/ingest", {
+    method: "POST",
+    headers: { ...viewer, [INGEST_HEADER]: "ingest", "content-type": "application/json" },
+    body: { events: [] },
+  });
+  assert.equal(ingest.status, 401);
+
+  const ccaps = JSON.parse((await http(hub.port, "/api/caps", { headers: controller })).body);
+  assert.equal(ccaps.control, true);
+  assert.equal(ccaps.viewer, false);
+  assert.match(ccaps.nonce, /^[a-f0-9]{32}$/);
+
+  const redirect = await http(hub.port, "/?token=view");
+  assert.equal(redirect.status, 302);
+  const cookie = redirect.headers["set-cookie"]?.[0] ?? "";
+  assert.match(cookie, /po_token=view/);
+  assert.doesNotMatch(cookie, /ctl/);
+});

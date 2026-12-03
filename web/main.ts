@@ -6,6 +6,7 @@ import { ClientState } from "./state.ts";
 import { Transcripts } from "./transcripts.ts";
 import { Notices } from "./notifications.ts";
 import { Audit } from "./audit.ts";
+import { Usage } from "./usage.ts";
 import { Timeline } from "./timeline.ts";
 import { Attention } from "./attention.ts";
 import { focusActivity } from "./activity.ts";
@@ -44,6 +45,10 @@ const timelineToggle = $<HTMLInputElement>("timeline-toggle");
 const buildingBtn = $<HTMLButtonElement>("building");
 const timelineEl = $<HTMLElement>("timeline");
 const conn = $<HTMLElement>("conn");
+const searchBox = $<HTMLInputElement>("search");
+const filterBox = $<HTMLSelectElement>("filter");
+const pinBtn = $<HTMLButtonElement>("pin");
+const roleBadge = $<HTMLElement>("role");
 const attentionPanel = $<HTMLDetailsElement>("attention");
 attentionPanel.open = !matchMedia("(max-width: 860px)").matches;
 $<HTMLButtonElement>("attention-button").onclick = () => {
@@ -52,11 +57,15 @@ $<HTMLButtonElement>("attention-button").onclick = () => {
   attentionPanel.querySelector("summary")?.focus();
 };
 
-const controls = new Controls(fetch, () => (dirty = true));
+const controls = new Controls(fetch, () => {
+  dirty = true;
+  roleBadge.hidden = controls.caps.viewer !== true;
+});
 void controls.refresh();
 const transcripts = new Transcripts(fetch, () => (dirty = true));
 const auditEl = $<HTMLDetailsElement>("audit");
 const audit = new Audit($("audit-list"), $("audit-count"));
+const usage = new Usage($("usage-list"), $("usage-total"));
 void audit.refresh();
 auditEl.ontoggle = () => {
   if (auditEl.open) void audit.refresh();
@@ -154,6 +163,7 @@ applyNoticeMode();
 
 let roomId = store.get("room");
 let selected: string | undefined;
+let pinned: string | undefined = store.get("pin");
 let rendered = -1;
 let dirty = true;
 
@@ -173,6 +183,17 @@ bindToggle(follow, "follow", true, () => {});
 bindToggle(threads, "threads", false, (on) => (scene.showThreads = on));
 bindToggle(timelineToggle, "timeline", false, (on) => document.body.classList.toggle("with-timeline", on));
 showAll.onchange = () => (dirty = true);
+searchBox.oninput = () => (dirty = true);
+filterBox.value = store.get("filter") ?? "all";
+filterBox.onchange = () => {
+  store.set("filter", filterBox.value);
+  dirty = true;
+};
+pinBtn.onclick = () => {
+  pinned = pinned && pinned === roomId ? undefined : roomId;
+  store.set("pin", pinned);
+  dirty = true;
+};
 
 buildingBtn.onclick = () => scene.setMode(scene.mode === "building" ? "office" : "building");
 scene.onModeChange = (mode) => buildingBtn.classList.toggle("active", mode === "building");
@@ -200,6 +221,8 @@ const panel = new Panel(state, {
   workerName: (id) => scene.workerName(id),
   personInfo: (key) => scene.personInfo(key),
   roster: () => scene.roster(),
+  search: () => searchBox.value,
+  filter: () => (filterBox.value === "waiting" || filterBox.value === "failed" || filterBox.value === "busy" ? filterBox.value : "all"),
   transcript: (id, rev) => transcripts.get(id, rev),
   touch: () => (dirty = true),
 });
@@ -222,11 +245,18 @@ document.addEventListener("keydown", (event) => {
 /** Pick the room to show: followed = most recently active one, else keep the chosen one if it still exists. */
 function chooseRoom() {
   const rooms = panel.visibleRooms(roomId);
+  if (pinned && !state.rooms.has(pinned)) {
+    pinned = undefined;
+    store.set("pin", undefined);
+  }
+  pinBtn.setAttribute("aria-pressed", String(!!pinned && pinned === roomId));
+  pinBtn.textContent = pinned && pinned === roomId ? "📌 Pinned" : "📌 Pin";
+  pinBtn.disabled = !roomId;
   if (follow.checked) {
-    // stay while the current room is busy, otherwise jump to the most recently active busy room
-    const stay = roomId && state.rooms.has(roomId) ? roomId : undefined;
+    // a pinned room wins over the "most recently busy" heuristic
+    const stay = pinned && state.rooms.has(pinned) ? pinned : roomId && state.rooms.has(roomId) ? roomId : undefined;
     const busy = rooms.find((r) => state.roomBusy(r.id));
-    const next = stay && state.roomBusy(stay) ? stay : busy?.id ?? stay ?? rooms[0]?.id;
+    const next = pinned && state.rooms.has(pinned) ? pinned : stay && state.roomBusy(stay) ? stay : busy?.id ?? stay ?? rooms[0]?.id;
     if (next !== roomId) {
       roomId = next;
       selected = undefined;
@@ -247,6 +277,7 @@ setInterval(() => {
   scene.syncNow();
   panel.render(roomId, selected);
   attention.render();
+  usage.render(state, roomId);
   if (timelineToggle.checked) timeline.render(roomId, selected);
   rendered = state.version;
   dirty = false;

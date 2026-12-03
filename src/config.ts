@@ -7,12 +7,16 @@ export interface Config {
   port: number;
   host: string;
   token?: string;
+  /** optional read-only token; requires `token` to be meaningful */
+  viewerToken?: string;
   /** host names accepted without a token besides loopback and IP addresses */
   allowedHosts: string[];
   /** write event samples to the opencode log dir (contains snippets of prompts and commands) */
   debug: boolean;
   /** per-agent seat/look overrides, validated */
   agentStyles: Record<string, AgentStyle>;
+  /** optional USD budget; the UI only warns, it never stops an agent */
+  budget?: number;
 }
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
@@ -81,12 +85,17 @@ export function loadConfig(
   file: Record<string, unknown> = readConfigFile(env),
 ): Config {
   const port = Number(env.PIXEL_OFFICE_PORT ?? opts.port ?? file.port ?? 4777);
+  const budget = Number(env.PIXEL_OFFICE_BUDGET ?? opts.budget ?? file.budget);
+  const controlToken = str(env.PIXEL_OFFICE_TOKEN) ?? str(opts.token) ?? str(file.token);
+  const viewer = str(env.PIXEL_OFFICE_VIEWER_TOKEN ?? opts.viewerToken ?? file.viewerToken);
   return {
     port: Number.isInteger(port) && port > 0 && port < 65536 ? port : 4777,
     host: str(env.PIXEL_OFFICE_HOST) ?? str(opts.host) ?? str(file.host) ?? "127.0.0.1",
-    token: str(env.PIXEL_OFFICE_TOKEN) ?? str(opts.token) ?? str(file.token),
+    token: controlToken,
+    viewerToken: viewer && controlToken && viewer !== controlToken ? viewer : undefined,
     allowedHosts: list(env.PIXEL_OFFICE_ALLOWED_HOSTS) ?? list(opts.allowedHosts) ?? list(file.allowedHosts) ?? [],
     debug: flag(env.PIXEL_OFFICE_DEBUG) ?? flag(opts.debug) ?? flag(file.debug) ?? false,
     agentStyles: agentStyles(opts.agents ?? file.agents),
+    budget: Number.isFinite(budget) && budget > 0 ? budget : undefined,
   };
 }
