@@ -7,7 +7,7 @@ import { control, http } from "./http.ts";
 
 const assets = { html: "<head></head>", js: "" };
 function instance(port = 0) {
-  return new Instance({ port, host: "127.0.0.1", allowedHosts: [], debug: false }, () => {}, assets);
+  return new Instance({ port, host: "127.0.0.1", allowedHosts: [], debug: false, agentStyles: {} }, () => {}, assets);
 }
 const session = (id: string) => ({ type: "session.created", properties: { info: { id, title: id } } });
 const stop = (sessionID: string): ControlRequest => ({ action: "interrupt", sessionID });

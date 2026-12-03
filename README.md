@@ -98,7 +98,8 @@ Version `0.2.0` focuses on opencode **2.4.x** (the V2 plugin host), whose event 
   (`team`), and the panel lists everyone who has no active session under **Team** – click one to inspect it and
   send the first order.
 - **Tests.** `npm test` now covers the V2 question/permission shapes, agent prompts and routing, the hardened JSON
-  endpoints, the team snapshot, both composer paths, the conversation cache/API and notifications: **77 tests**.
+  endpoints, the team snapshot, both composer paths, the conversation cache/API, notifications and agent styles:
+  **84 tests**.
 - **Full conversations (unreleased).** The agent panel shows every user prompt and the complete replies under
   *Conversation* (`GET /api/transcript`), with the final answer marked. The live snapshot stays small and the store
   keeps up to 200 messages / 120k characters per agent. V2 user prompts are taken from `session.inbox.enqueued`
@@ -107,11 +108,17 @@ Version `0.2.0` focuses on opencode **2.4.x** (the V2 plugin host), whose event 
   agents with a pending-count tab title and an optional chime; `Enter`/`Shift+Enter`, `Esc`, focus rings,
   `aria-current`/live regions, `prefers-reduced-motion`, and a mobile pass (sticky header, larger tap targets,
   detail-first layout).
+- **Question answers (forward-compatible, unreleased).** A new `question` control, a capability flag and option
+  buttons with multi-select and *Reject*. The current opencode 2.4.x plugin API has no `question.reply`, so the
+  panel falls back to copy buttons and keeps the terminal path.
+- **Configured agents at real desks (unreleased).** An `agents` map in `pixel-office.json` gives each custom agent
+  a zone/desk, label, shirt and accessory; their sessions bind to those people instead of appearing as temps, and
+  unused fictional staff step aside when a zone is full.
 
 ### Still from upstream
 
-- Question *answers* cannot be sent from the plugin: opencode's V2 plugin API exposes permission replies but no
-  `question.reply`. The UI says so and asks you to answer in the terminal.
+- Question *answers* need `question.reply`. The current 2.4.x plugin API only exposes permission replies; the fork
+  already ships the control and UI for hosts that add it, with a copy fallback until then.
 - History is in memory and is lost when opencode restarts or the plugin hot-reloads.
 
 Upstream project, issues and original documentation:
@@ -243,10 +250,36 @@ Settings are read in this order (first one wins):
 | `token` | `PIXEL_OFFICE_TOKEN` | – | open the URL once with `?token=…`, the browser keeps it in a cookie |
 | `allowedHosts` | `PIXEL_OFFICE_ALLOWED_HOSTS` | `[]` | host names allowed without a token (e.g. `box.tail1234.ts.net`); `localhost` and IP addresses always work. Env: comma-separated |
 | `debug` | `PIXEL_OFFICE_DEBUG` | `false` | write event samples to `pixel-office-events.jsonl` for diagnosis (see [Troubleshooting](#-troubleshooting)) |
+| `agents` | – | – | per-agent desk and look: `{ "zone": "workbench", "label": "Backend", "shirt": "#68a063", "acc": "hardhat", "accColor": "#fcc419" }` |
 
 ```json
 { "port": 4777, "host": "0.0.0.0", "token": "your-secret-token" }
 ```
+
+### Custom agents at their own desks
+
+By default only the nine fictional staff have desks; unknown agents (for example your own `jefe-oficina` or
+`backend-dev`) arrive as temps. Map them in `pixel-office.json` and they get a real desk, a label and a look:
+
+```json
+{
+  "agents": {
+    "jefe-oficina": { "zone": "boss", "label": "Jefe", "acc": "crown", "accColor": "#ffd43b" },
+    "backend-dev": { "zone": "workbench", "label": "Backend", "shirt": "#68a063", "acc": "hardhat" },
+    "frontend-dev": { "zone": "studio", "label": "Frontend", "shirt": "#ff6b9d", "acc": "beret" },
+    "qa-tester": { "zone": "library", "label": "QA", "acc": "headset" }
+  }
+}
+```
+
+- `zone`: `boss`, `library`, `oracle`, `studio`, `workbench`, `review` or `open`. Desks are limited (boss 1,
+  oracle 1, review 1, studio 1, workbench 2, library 3), so at most one agent per desk; extras become temps.
+- `label`, `shirt`, `acc` (`crown`, `cap`, `glasses`, `hardhat`, `beret`, `wizard`, `visor`, `headset`, `none`)
+  and `accColor` are optional and cosmetic. Invalid values are ignored instead of breaking the office.
+- Configured agents take their desks before the fictional staff. If a zone is full, the unused staff member
+  steps aside instead of standing on top of someone.
+- The main session of a room sits at the configured `boss` desk (or its own configured desk); subagents go to
+  the desk mapped to their agent name.
 
 > [!TIP]
 > opencode 2.x starts a **background service** (`opencode serve --service`) that loads the plugins. Environment
@@ -294,7 +327,9 @@ clears it; deleting a session removes its record. Nothing is written to disk.
   for that agent before prompting it.
 - Orders are fire-and-forget: the button reports *order sent* as soon as the host accepts it, and the answer shows
   up in the room like any other run. Failed sends are shown inline.
-- Questions still have to be answered in the terminal: opencode's plugin API has no `question.reply`.
+- **Questions:** when the opencode host exposes a question API, answer with the option buttons (single or
+  multi-select) or send *Reject*. On versions without it, the panel offers copy buttons for the options and asks
+  you to answer in the terminal.
 
 ### Conversation
 
@@ -468,8 +503,9 @@ of prompts and commands – so this is off by default, the file is readable by y
 
 ## 🚧 Limitations
 
-- **Questions** (an agent asking you to pick an option) are shown, but must be answered in the terminal – opencode's
-  plugin API cannot send answers.
+- **Questions** (an agent asking you to pick an option) can be answered from the panel when the opencode host
+  exposes a question API. The current 2.4.x plugin API does not, so the panel shows copy buttons and the request
+  stays in the terminal.
 - **History** lives in memory and is lost when opencode restarts or the plugin reloads.
 - **Early history:** sessions that ran before the plugin loaded show up, but their past activity is unknown.
 - **Not on npm yet** – use the install scripts or the file from the releases page.

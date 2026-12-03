@@ -17,6 +17,12 @@ All notable changes to this project are documented here. The format follows
   with no activity for 10 minutes (off → alerts → alerts + sound). Requests are deduplicated, nothing pending at
   page load is replayed, and the tab title shows the pending count. Alerts only pop while the page is hidden;
   the button explains the https/localhost requirement on insecure origins.
+- **Question answers from the panel.** New `question` control with `answers`/`decision`, a `question` capability
+  in `/api/caps`, option buttons (single and multi-select) and *Reject*. When the host has no `question.reply`
+  the panel offers copy buttons and keeps the terminal instructions.
+- **Configured agents at real desks.** `pixel-office.json` accepts an `agents` map (`zone`, `label`, `shirt`,
+  `acc`, `accColor`) sent in snapshots as `roles`; the office seats those agents before the fictional staff, binds
+  root/subagent sessions to their own people, and ignores invalid styles.
 - **Keyboard, screen-reader and mobile pass.** `Enter` sends an order, `Shift+Enter` adds a line, `Esc` clears the
   selection; visible focus rings, `aria-current` on selections, live regions for control feedback and the
   attention count; `prefers-reduced-motion` stops blinking and makes characters teleport; on phones the header
@@ -24,8 +30,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- The test suite now covers 77 cases, including notifications, the conversation API/cache and keyboard/ARIA
-  behaviour in the panel.
+- The test suite now covers 84 cases, including notifications, the conversation API/cache and keyboard/ARIA
+  behaviour in the panel, agent-style validation and question answers.
 
 ## [0.2.0] – 2026-12-02
 

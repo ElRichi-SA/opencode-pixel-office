@@ -3,7 +3,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { BusEvent, Store } from "./store.ts";
-import type { ControlRequest, Op, TeamAgent } from "./types.ts";
+import type { ControlRequest, Op, TeamAgent, AgentStyle } from "./types.ts";
 
 export type Controller = (req: ControlRequest) => Promise<void>;
 
@@ -80,6 +80,15 @@ const isLoopback = (addr?: string) => !!addr && (addr === "::1" || addr.startsWi
 
 function isControl(body: any): body is ControlRequest {
   if (!body || typeof body !== "object") return false;
+  if (body.action === "question") {
+    if (typeof body.sessionID !== "string" || !body.sessionID) return false;
+    if (typeof body.requestID !== "string" || !body.requestID) return false;
+    if (body.decision === "reject") return true;
+    const answers = body.answers;
+    return Array.isArray(answers) && answers.length > 0 && answers.length <= 16 &&
+      answers.every((a: unknown) => Array.isArray(a) && a.length <= 16 &&
+        a.every((v) => typeof v === "string" && v.length <= 500));
+  }
   if (body.action === "prompt") {
     // a prompt may target an existing session, or an agent whose session is created on the fly
     return typeof body.text === "string" && !!body.text.trim() && body.text.length <= 20_000 &&
@@ -159,6 +168,8 @@ export class Hub {
   private nonce = randomBytes(16).toString("hex");
   private controller?: Controller;
   private team: TeamAgent[] = [];
+  private question = false;
+  private styles: Record<string, AgentStyle> = {};
 
   constructor(store: Store, opts: HubOptions) {
     this.store = store;
@@ -178,8 +189,17 @@ export class Hub {
     this.broadcast([{ op: "team", team: next }]);
   }
 
+  setQuestionControl(on: boolean) {
+    this.question = !!on;
+  }
+
+  /** Configured per-agent seats/looks; shipped in snapshots so the web UI can seat them. */
+  setStyles(styles: Record<string, AgentStyle>) {
+    this.styles = styles ?? {};
+  }
+
   private snapshot() {
-    return { ...this.store.snapshot(), team: this.team };
+    return { ...this.store.snapshot(), team: this.team, roles: this.styles };
   }
 
   /**
@@ -343,7 +363,7 @@ export class Hub {
         return this.send(res, 200, "text/javascript; charset=utf-8", this.opts.js);
       case "/api/caps": {
         const c = this.controlAllowed(req);
-        return this.send(res, 200, "application/json", JSON.stringify({ control: c.ok, reason: c.reason, nonce: c.ok ? this.nonce : undefined }));
+        return this.send(res, 200, "application/json", JSON.stringify({ control: c.ok, question: c.ok && this.question, reason: c.reason, nonce: c.ok ? this.nonce : undefined }));
       }
       case "/api/state":
         return this.send(res, 200, "application/json", JSON.stringify(this.snapshot()));

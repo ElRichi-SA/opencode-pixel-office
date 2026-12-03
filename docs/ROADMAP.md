@@ -16,8 +16,8 @@ Estimates use S ≤ 2 days, M 3–5 days, L 5–10 days (one developer, includin
 
 | ID | Item | Value | Effort | Risk | Target |
 |----|------|-------|--------|------|--------|
-| A1 | Answer questions from the UI | very high | M | API dependency | 0.3 |
-| A2 | Custom agents at real desks (roles config) | high | M | low | 0.3 |
+| A1 | Answer questions from the UI | very high | M | API dependency | partial |
+| A2 | Custom agents at real desks (roles config) | high | M | low | done |
 | A3 | New session in a chosen project/directory | high | M | host limitation | 0.3 |
 | A4 | Notifications (browser + title badge + sound) | high | S | low | done |
 | A5 | Mobile + accessibility pass | high | M | low | done |
@@ -41,11 +41,13 @@ Estimates use S ≤ 2 days, M 3–5 days, L 5–10 days (one developer, includin
 ## Phase 1 — finish the control surface (0.3)
 
 > **Shipped already (0.2.x):** the full conversation viewer — `/api/transcript` plus the panel's
-> *Conversation* section — and V2 user prompts (`session.inbox.enqueued` / `session.next.prompted`). A4 (browser
-> alerts + title badge) and A5 (keyboard, ARIA, reduced motion and mobile pass) are also done. The base conversation
-> renders plain text; A7 adds formatting and copy actions.
+> *Conversation* section — and V2 user prompts (`session.inbox.enqueued` / `session.next.prompted`). A2 (configured
+> agents at real desks), A4 (browser alerts + title badge) and A5 (keyboard, ARIA, reduced motion and mobile pass)
+> are done. A1 is partly done: the control, capability, option buttons and copy fallback ship, while an upstream
+> `question.reply` is still needed for real answers. The base conversation renders plain text; A7 adds formatting
+> and copy actions.
 
-### A1. Answer questions from the UI (very high, M, blocked on API)
+### A1. Answer questions from the UI (partial: control + fallback shipped)
 
 The office already detects `question.asked` and shows the options, but the V2 plugin host has no
 `ctx.question.reply`. The opencode **HTTP API does**: `POST /question/{requestID}/reply` with
@@ -63,7 +65,7 @@ Acceptance: a pending question can be answered from the browser when the host su
 copy path works, with a test for the new control action. Add `question` to `ControlRequest` and route it
 like `permission`.
 
-### A2. Custom agents at real desks (high, M)
+### A2. Custom agents at real desks (done)
 
 Today only the nine named staff have desks; unknown agents (e.g. `jefe-oficina`, `backend-dev`) run as
 "temps". The configured team is listed in the panel but does not appear in the office until it works.
@@ -247,7 +249,7 @@ Seasonal/day-night skins, zoom levels, high-contrast theme; all procedural, no e
 ## Suggested order of work
 
 1. **A4 + A5** (quick wins, no API risk) → done in the unreleased 0.3 line.
-2. **A1 fallback + upstream PR**, **A2** → the two biggest UX gaps.
+2. **A1 fallback + upstream PR**, **A2** → A2 and the A1 fallback are done; the upstream PR remains.
 3. **B1 + B2** → turn the office into a real control center.
 4. **C2 + C3** → make releases and regressions safe before growing the surface.
 5. **A3, A6, B3–B6, C1, C4–C6** as capacity allows.

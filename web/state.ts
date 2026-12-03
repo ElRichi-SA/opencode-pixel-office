@@ -1,6 +1,6 @@
 // Client-side mirror of the server store, fed by SSE snapshot + ops.
 
-import type { ActivityRecord, Agent, FeedEntry, Op, Room, Snapshot, TeamAgent } from "../src/types.ts";
+import type { ActivityRecord, Agent, AgentStyle, FeedEntry, Op, Room, Snapshot, TeamAgent } from "../src/types.ts";
 
 const FEED_MAX = 200;
 
@@ -13,6 +13,8 @@ export class ClientState {
   historyTruncated = false;
   /** agents configured in opencode, including ones that never ran */
   team: TeamAgent[] = [];
+  /** per-agent seat/look overrides from the config */
+  roles: Record<string, AgentStyle> = {};
   connected = false;
   /** true once a snapshot (plain or SSE) has been applied */
   loaded = false;
@@ -30,6 +32,7 @@ export class ClientState {
     this.history.clear();
     this.historyTruncated = s.historyTruncated ?? false;
     this.team = s.team ?? [];
+    this.roles = s.roles ?? {};
     this.skew = Date.now() - s.now;
     for (const r of s.rooms) this.rooms.set(r.id, r);
     for (const { feed, ...a } of s.agents) {

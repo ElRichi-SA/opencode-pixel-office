@@ -193,7 +193,8 @@ export class Store {
           const title = String(p.title ?? q?.question ?? q?.header ?? "question");
           const raw = p.options ?? q?.options;
           const options = Array.isArray(raw) ? raw.map((o: any) => String(o?.label ?? o)).filter(Boolean).slice(0, 8) : undefined;
-          this.setWaiting(p.sessionID, true, title, ops, { kind: "question", id: str(p.id) ?? str(p.requestID), title, options });
+          const multiple = p.multiple === true || q?.multiple === true;
+          this.setWaiting(p.sessionID, true, title, ops, { kind: "question", id: str(p.id) ?? str(p.requestID), title, options, multiple });
           break;
         }
         case "permission.replied":

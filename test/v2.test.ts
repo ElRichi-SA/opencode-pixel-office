@@ -103,7 +103,7 @@ test("v2 question.asked and question.replied surface the real question payload",
       data: {
         id: "q1",
         sessionID: "s",
-        questions: [{ question: "Which database?", header: "DB", options: [{ label: "Postgres", description: "" }, { label: "SQLite", description: "" }] }],
+        questions: [{ question: "Which database?", header: "DB", multiple: true, options: [{ label: "Postgres", description: "" }, { label: "SQLite", description: "" }] }],
       },
     },
   ]);
@@ -112,6 +112,7 @@ test("v2 question.asked and question.replied surface the real question payload",
   assert.equal(store.agent("s")?.ask?.id, "q1");
   assert.equal(store.agent("s")?.ask?.title, "Which database?");
   assert.deepEqual(store.agent("s")?.ask?.options, ["Postgres", "SQLite"]);
+  assert.equal(store.agent("s")?.ask?.multiple, true);
   const mapper = new V2Mapper();
   for (const m of mapper.map({ type: "question.replied", data: { sessionID: "s", requestID: "q1", answers: [["Postgres"]] } })) store.apply(m);
   assert.equal(store.agent("s")?.waiting, false);

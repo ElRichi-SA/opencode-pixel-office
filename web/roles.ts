@@ -1,5 +1,7 @@
 // Agent name → office zone + look. Covers oh-my-opencode-slim, classic oh-my-opencode and opencode built-ins.
 
+import type { AgentStyle } from "../src/types.ts";
+
 export type Zone = "boss" | "library" | "oracle" | "studio" | "workbench" | "review" | "open" | "temp";
 export type Accessory = "crown" | "cap" | "glasses" | "hardhat" | "beret" | "wizard" | "visor" | "headset" | "none";
 
@@ -58,6 +60,41 @@ const SHIRTS = ["#0ca678", "#1098ad", "#f59f00", "#ae3ec9", "#74b816", "#f76707"
 const SKINS = ["#ffdbac", "#f1c27d", "#e0ac69", "#c68642", "#8d5524"];
 const HAIRS = ["#2b1d14", "#4a2f1b", "#7a4a26", "#c08a3e", "#e8c372", "#1c1c24", "#8c8c99", "#a2422b"];
 
+const ZONES = new Set<string>(["boss", "library", "oracle", "studio", "workbench", "review", "open", "temp"]);
+const ACCS = new Set<string>(["crown", "cap", "glasses", "hardhat", "beret", "wizard", "visor", "headset", "none"]);
+
+/** Configured names take precedence over the built-in table; each one is its own team for seating. */
+const CUSTOM = new Map<string, Role>();
+const CUSTOM_TEAM = new Map<string, string>();
+
+export function setAgentStyles(styles: Record<string, AgentStyle> | undefined) {
+  CUSTOM.clear();
+  CUSTOM_TEAM.clear();
+  for (const [rawName, style] of Object.entries(styles ?? {})) {
+    const key = rawName.toLowerCase().replace(/^@/, "").trim();
+    if (!key) continue;
+    const base = ROLES[key] ?? fallbackRole(key, rawName);
+    CUSTOM.set(key, {
+      zone: style.zone && ZONES.has(style.zone) ? (style.zone as Zone) : base.zone,
+      label: style.label ?? base.label,
+      shirt: style.shirt ?? base.shirt,
+      acc: style.acc && ACCS.has(style.acc) ? (style.acc as Accessory) : base.acc,
+      accColor: style.accColor ?? base.accColor,
+    });
+    CUSTOM_TEAM.set(key, key);
+  }
+}
+
+function fallbackRole(key: string, name: string): Role {
+  return {
+    zone: "open",
+    label: name,
+    shirt: SHIRTS[hash(key) % SHIRTS.length],
+    acc: "none",
+    accColor: "#000",
+  };
+}
+
 export function hash(s: string): number {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
@@ -67,14 +104,10 @@ export function hash(s: string): number {
 export function roleOf(name: string): Role {
   const key = name.toLowerCase().replace(/^@/, "").trim();
   return (
+    CUSTOM.get(key) ??
     ROLES[key] ??
-    ROLES[key.split(/[\s(:]/)[0]] ?? {
-      zone: "open",
-      label: name,
-      shirt: SHIRTS[hash(key) % SHIRTS.length],
-      acc: "none",
-      accColor: "#000",
-    }
+    ROLES[key.split(/[\s(:]/)[0]] ??
+    fallbackRole(key, name)
   );
 }
 
@@ -126,7 +159,7 @@ const TEAM_OF: Record<string, string> = {
 
 export function teamOf(agentName: string): string | undefined {
   const key = agentName.toLowerCase().replace(/^@/, "").trim();
-  return TEAM_OF[key] ?? TEAM_OF[key.split(/[\s(:]/)[0]];
+  return CUSTOM_TEAM.get(key) ?? TEAM_OF[key] ?? TEAM_OF[key.split(/[\s(:]/)[0]];
 }
 
 export interface StaffDef {

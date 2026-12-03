@@ -143,3 +143,64 @@ test("composer sends with Enter, keeps Shift+Enter for newlines, and labels its 
   assert.deepEqual(requests[0], { action: "prompt", agent: "jefe-oficina", text: "Hola" });
   assert.equal(send.attributes["type"], "button");
 });
+
+test("questions can be answered from the panel when the host supports it", async (t) => {
+  const elements = installDOM(t);
+  const store = new Store();
+  store.apply({ type: "session.created", properties: { info: { id: "s", title: "Question" } } });
+  store.apply({ type: "question.asked", properties: { sessionID: "s", id: "q1", questions: [{ question: "Which DB?", header: "DB", options: [{ label: "Postgres" }, { label: "SQLite" }] }] } });
+  const state = new ClientState();
+  state.load(store.snapshot());
+  const requests: ControlRequest[] = [];
+  const panel = new Panel(state, {
+    selectRoom: () => {}, select: () => {}, control: async (req) => { requests.push(req); },
+    caps: () => ({ control: true, question: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [],
+    transcript: () => undefined,
+  });
+  panel.render("s", "s");
+  const detail = elements.get("detail")!;
+  assert.match(detail.textContent, /Which DB\?/);
+  detail.find("Postgres")!.onclick!();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(requests[0], { action: "question", sessionID: "s", requestID: "q1", answers: [["Postgres"]] });
+});
+
+test("multi-select questions collect answers and fall back to copying without the API", async (t) => {
+  const elements = installDOM(t);
+  const store = new Store();
+  store.apply({ type: "session.created", properties: { info: { id: "s" } } });
+  store.apply({ type: "question.asked", properties: { sessionID: "s", id: "q2", multiple: true, questions: [{ question: "Pick", header: "Pick", multiple: true, options: [{ label: "A" }, { label: "B" }] }] } });
+  const state = new ClientState();
+  state.load(store.snapshot());
+  const requests: ControlRequest[] = [];
+  let touched = 0;
+  const panel = new Panel(state, {
+    selectRoom: () => {}, select: () => {}, control: async (req) => { requests.push(req); },
+    caps: () => ({ control: true, question: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [],
+    transcript: () => undefined, touch: () => { touched++; },
+  });
+  panel.render("s", "s");
+  const detail = elements.get("detail")!;
+  detail.find("A")!.onclick!();
+  detail.find("B")!.onclick!();
+  assert.ok(touched >= 2, "toggling redraws the selection");
+  detail.find("Send answers")!.onclick!();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(requests[0], { action: "question", sessionID: "s", requestID: "q2", answers: [["A", "B"]] });
+
+  // a host without question.reply offers copy actions instead of a send button
+  const state2 = new ClientState();
+  state2.load(store.snapshot());
+  const fallback = new Panel(state2, {
+    selectRoom: () => {}, select: () => {}, control: async () => { assert.fail("no question control"); },
+    caps: () => ({ control: true, question: false }), workerName: () => undefined, personInfo: () => undefined, roster: () => [],
+    transcript: () => undefined,
+  });
+  fallback.render("s", "s");
+  const detail2 = elements.get("detail")!;
+  assert.equal(detail2.find("Send answers"), undefined);
+  assert.match(detail2.textContent, /no question API/);
+  assert.ok(detail2.find("A"), "options remain visible for copying");
+});

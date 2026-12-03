@@ -205,6 +205,7 @@ export class V2Mapper {
             id: str(p.id) ?? str(p.requestID),
             title: str(q?.question) ?? str(q?.header) ?? str(p.title) ?? "Question",
             options,
+            multiple: q?.multiple === true,
           },
         });
         return out;

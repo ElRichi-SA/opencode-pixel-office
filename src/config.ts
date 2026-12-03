@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { AgentStyle } from "./types.ts";
 
 export interface Config {
   port: number;
@@ -10,9 +11,13 @@ export interface Config {
   allowedHosts: string[];
   /** write event samples to the opencode log dir (contains snippets of prompts and commands) */
   debug: boolean;
+  /** per-agent seat/look overrides, validated */
+  agentStyles: Record<string, AgentStyle>;
 }
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
+
+const isRec = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 const list = (v: unknown): string[] | undefined => {
   if (Array.isArray(v)) return v.map(String).map((s) => s.trim()).filter(Boolean);
@@ -25,6 +30,28 @@ const flag = (v: unknown): boolean | undefined => {
   const s = str(v)?.toLowerCase();
   return s === undefined ? undefined : ["1", "true", "yes", "on"].includes(s);
 };
+
+export const ZONES = ["boss", "library", "oracle", "studio", "workbench", "review", "open", "temp"] as const;
+export const ACCESSORIES = ["crown", "cap", "glasses", "hardhat", "beret", "wizard", "visor", "headset", "none"] as const;
+const HEX = /^#[0-9a-fA-F]{3,8}$/;
+
+/** The `agents` map is cosmetic; invalid keys/values are dropped instead of breaking the office. */
+export function agentStyles(v: unknown): Record<string, AgentStyle> {
+  if (!isRec(v)) return {};
+  const out: Record<string, AgentStyle> = {};
+  for (const [rawName, raw] of Object.entries(v)) {
+    const name = rawName.trim();
+    if (!name || name.length > 80 || !isRec(raw)) continue;
+    const style: AgentStyle = {};
+    if (typeof raw.zone === "string" && (ZONES as readonly string[]).includes(raw.zone)) style.zone = raw.zone;
+    if (typeof raw.label === "string" && raw.label.trim()) style.label = raw.label.trim().slice(0, 40);
+    if (typeof raw.shirt === "string" && HEX.test(raw.shirt)) style.shirt = raw.shirt;
+    if (typeof raw.acc === "string" && (ACCESSORIES as readonly string[]).includes(raw.acc)) style.acc = raw.acc;
+    if (typeof raw.accColor === "string" && HEX.test(raw.accColor)) style.accColor = raw.accColor;
+    if (Object.keys(style).length) out[name] = style;
+  }
+  return out;
+}
 
 /** opencode's config dir on every OS: $XDG_CONFIG_HOME/opencode, else ~/.config/opencode */
 export function opencodeConfigDir(env: Record<string, string | undefined> = process.env): string {
@@ -60,5 +87,6 @@ export function loadConfig(
     token: str(env.PIXEL_OFFICE_TOKEN) ?? str(opts.token) ?? str(file.token),
     allowedHosts: list(env.PIXEL_OFFICE_ALLOWED_HOSTS) ?? list(opts.allowedHosts) ?? list(file.allowedHosts) ?? [],
     debug: flag(env.PIXEL_OFFICE_DEBUG) ?? flag(opts.debug) ?? flag(file.debug) ?? false,
+    agentStyles: agentStyles(opts.agents ?? file.agents),
   };
 }

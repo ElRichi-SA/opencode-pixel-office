@@ -8,6 +8,7 @@ import { Notices } from "./notifications.ts";
 import { Timeline } from "./timeline.ts";
 import { Attention } from "./attention.ts";
 import { focusActivity } from "./activity.ts";
+import { setAgentStyles } from "./roles.ts";
 
 const store = {
   get(k: string) {
@@ -31,6 +32,10 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 
 const state = new ClientState();
 const scene = new Scene($<HTMLCanvasElement>("office"), state);
+state.onReset = () => {
+  setAgentStyles(state.roles);
+  scene.reset();
+};
 const follow = $<HTMLInputElement>("follow");
 const showAll = $<HTMLInputElement>("show-all");
 const threads = $<HTMLInputElement>("threads");
@@ -248,7 +253,6 @@ function connect() {
     .then((snap: Snapshot) => {
       if (streamed) return;
       state.load(snap);
-      scene.reset();
       dirty = true;
     })
     .catch(() => {});
@@ -258,7 +262,6 @@ function connect() {
     streamed = true;
     state.load(JSON.parse((e as MessageEvent).data) as Snapshot);
     state.setConnected(true);
-    scene.reset();
     conn.className = "conn ok";
     conn.title = "connected";
     dirty = true;

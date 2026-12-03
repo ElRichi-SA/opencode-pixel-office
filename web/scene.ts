@@ -117,16 +117,38 @@ export class Scene {
     this.deskTask.clear();
     this.outbox = 0;
     this.inbox = this.roomId ? this.state.roomAgents(this.roomId).filter((a) => a.status === "done").length : 0;
+    // configured agents get their desks first, so their sessions never appear as temps
+    const configured = new Set<string>();
+    for (const rawName of Object.keys(this.state.roles ?? {})) {
+      const name = rawName.trim();
+      if (!name || configured.has(name)) continue;
+      configured.add(name);
+      const team = teamOf(name) ?? name;
+      const role = roleOf(name);
+      const id = "staff:" + team;
+      this.people.set(id, new Person({
+        id,
+        name: role.label,
+        team,
+        look: lookOf(name, name),
+        staff: { key: team, name: role.label, team },
+        home: this.office.claimSeat(role.zone, id),
+        isBoss: role.zone === "boss",
+      }));
+    }
     for (const def of STAFF) {
       const id = "staff:" + def.key;
       const zone = roleOf(def.team).zone;
+      const home = this.office.claimSeat(zone, id);
+      // when the configured team already fills a zone, the fictional staff member steps aside
+      if (!home && configured.size) continue;
       const p = new Person({
         id,
         name: def.name,
         team: def.team,
         look: lookOf(def.team, def.key),
         staff: def,
-        home: this.office.claimSeat(zone, id),
+        home,
         isBoss: def.team === "orchestrator",
       });
       this.people.set(id, p);
@@ -251,10 +273,18 @@ export class Scene {
   }
 
   private assign(a: Agent): Person {
-    if (!a.parentId) return this.people.get("staff:otto")!;
     const team = teamOf(a.name);
-    const free = [...this.people.values()].find((p) => p.staff && !p.isBoss && p.team === team && !p.agentId && !p.gone);
-    if (free) return free;
+    const staff = [...this.people.values()]
+      .filter((p) => p.staff && p.team === team && !p.agentId && !p.gone && p.home)
+      .sort((x, y) => Number(y.isBoss) - Number(x.isBoss));
+    if (!a.parentId) {
+      // the main session sits at its own configured desk, else at the boss desk
+      const boss = staff[0] ?? [...this.people.values()].find((p) => p.staff && p.isBoss && !p.agentId && !p.gone && p.home) ?? this.people.get("staff:otto");
+      if (boss) return boss;
+    } else {
+      const free = staff.find((p) => !p.isBoss);
+      if (free) return free;
+    }
     const id = "temp:" + a.id;
     const temp = new Person({
       id,

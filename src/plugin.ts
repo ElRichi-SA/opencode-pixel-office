@@ -68,9 +68,17 @@ const server: Plugin = async (input, options) => {
   const inst = await acquire(options ?? {}, log);
   if (!inst) return {};
   const c = client as any;
+  inst.setQuestionControl(typeof c.question?.reply === "function");
   const source = inst.addController(async (req) => {
     if (req.action === "interrupt") {
       checkControlResult(await c.session.abort({ path: { id: req.sessionID }, throwOnError: true }));
+    } else if (req.action === "question") {
+      if (typeof c.question?.reply !== "function") throw new Error("question.reply is not available in this opencode version; answer in the terminal");
+      if (req.decision === "reject") {
+        if (typeof c.question.reject === "function") checkControlResult(await c.question.reject({ sessionID: req.sessionID, requestID: req.requestID }));
+      } else {
+        checkControlResult(await c.question.reply({ sessionID: req.sessionID, requestID: req.requestID, answers: req.answers ?? [] }));
+      }
     } else if (req.action === "prompt") {
       let id = req.sessionID;
       if (!id) {
@@ -112,6 +120,7 @@ const setup = async (ctx: any): Promise<() => Promise<void>> => {
   const log: Log = (level, message) => (level === "info" ? console.log : console.error)(`[pixel-office] ${message}`);
   const inst = await acquire(isRec(ctx.options) ? ctx.options : {}, log);
   if (!inst) return async () => {};
+  inst.setQuestionControl(typeof ctx.question?.reply === "function");
 
   const mapper = new V2Mapper();
   const disposers: (() => unknown)[] = [];
@@ -119,6 +128,13 @@ const setup = async (ctx: any): Promise<() => Promise<void>> => {
     if (req.action === "interrupt") {
       if (typeof ctx.session?.interrupt !== "function") throw new Error("session.interrupt is not available");
       checkControlResult(await ctx.session.interrupt({ sessionID: req.sessionID, resume: false }));
+    } else if (req.action === "question") {
+      if (typeof ctx.question?.reply !== "function") throw new Error("question.reply is not available in this opencode version; answer in the terminal");
+      if (req.decision === "reject") {
+        if (typeof ctx.question.reject === "function") checkControlResult(await ctx.question.reject({ sessionID: req.sessionID, requestID: req.requestID }));
+      } else {
+        checkControlResult(await ctx.question.reply({ sessionID: req.sessionID, requestID: req.requestID, answers: req.answers ?? [] }));
+      }
     } else if (req.action === "prompt") {
       if (typeof ctx.session?.prompt !== "function") throw new Error("session.prompt is not available");
       let sid = req.sessionID;

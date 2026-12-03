@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { request } from "node:http";
 import { ControlRelay, Hub, hostAllowed, hostName, INGEST_HEADER } from "../src/server.ts";
 import { Store } from "../src/store.ts";
-import { http } from "./http.ts";
-import type { Op, Snapshot } from "../src/types.ts";
+import { control, http } from "./http.ts";
+import type { ControlRequest, Op, Snapshot } from "../src/types.ts";
 import { ClientState } from "../web/state.ts";
 
 test("hostName strips ports and keeps IPv6 brackets", () => {
@@ -56,8 +56,10 @@ test("team list rides along in snapshots and hardened endpoints reject malformed
   t.after(() => hub.close());
   await hub.listen();
   hub.setTeam([{ name: "jefe-oficina", description: "Lead", mode: "primary" }, { name: "" } as any]);
+  hub.setStyles({ "jefe-oficina": { zone: "boss", label: "Jefe" } });
   const state = JSON.parse((await http(hub.port, "/api/state")).body);
   assert.deepEqual(state.team, [{ name: "jefe-oficina", description: "Lead", mode: "primary" }]);
+  assert.deepEqual(state.roles, { "jefe-oficina": { zone: "boss", label: "Jefe" } });
 
   const caps = JSON.parse((await http(hub.port, "/api/caps")).body);
   const headers = { "x-po-nonce": caps.nonce, "content-type": "application/json" };
@@ -190,4 +192,29 @@ test("transcript endpoint returns the full text and hides unknown sessions", asy
   assert.ok(body.rev >= 1);
   assert.equal((await http(hub.port, "/api/transcript?id=nope")).status, 404);
   assert.equal((await http(hub.port, "/api/transcript")).status, 404);
+});
+
+test("question answers are validated controls and advertise their capability", async (t) => {
+  const calls: ControlRequest[] = [];
+  const hub = new Hub(new Store(), { port: 0, host: "127.0.0.1", html: "", js: "" });
+  hub.setController(async (req) => { calls.push(req); });
+  hub.setQuestionControl(true);
+  t.after(() => hub.close());
+  await hub.listen();
+  const caps = JSON.parse((await http(hub.port, "/api/caps")).body);
+  assert.equal(caps.control, true);
+  assert.equal(caps.question, true);
+
+  const answer: ControlRequest = { action: "question", sessionID: "s", requestID: "q1", answers: [["Postgres"]] };
+  const reject: ControlRequest = { action: "question", sessionID: "s", requestID: "q1", decision: "reject" };
+  assert.equal((await control(hub.port, answer)).status, 200);
+  assert.equal((await control(hub.port, reject)).status, 200);
+  assert.deepEqual(calls, [answer, reject] as ControlRequest[]);
+
+  const empty = { action: "question", sessionID: "s", requestID: "q1", answers: [] } as any;
+  assert.equal((await control(hub.port, empty)).status, 400);
+  const bad = { action: "question", sessionID: "s", requestID: "q1", answers: [[1]] } as any;
+  assert.equal((await control(hub.port, bad)).status, 400);
+  const noId = { action: "question", sessionID: "s", answers: [["x"]] } as any;
+  assert.equal((await control(hub.port, noId)).status, 400);
 });

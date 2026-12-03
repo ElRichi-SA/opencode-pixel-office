@@ -22,6 +22,7 @@ export class Instance {
   /** most recent local controller: takes prompts that are addressed to an agent, not a session */
   private home?: Controller;
   private team: TeamAgent[] = [];
+  private questionControl = false;
   private assets: { html: string; js: string };
   private relay?: ControlRelay;
   private owner?: Forwarder;
@@ -72,6 +73,8 @@ export class Instance {
       for (const ev of this.queue.splice(0)) hub.ingest(ev);
       hub.setController((req) => this.dispatch(req));
       hub.setTeam(this.team);
+      hub.setQuestionControl(this.questionControl);
+      hub.setStyles(this.cfg.agentStyles ?? {});
       const shown = this.cfg.host === "0.0.0.0" || this.cfg.host === "::" ? "<server-ip>" : this.cfg.host;
       this.log("info", `Pixel Office running: http://${shown}:${this.cfg.port}/${this.cfg.token ? "?token=…" : ""}`);
       if (!this.cfg.token && this.cfg.host !== "127.0.0.1" && this.cfg.host !== "localhost") {
@@ -87,6 +90,12 @@ export class Instance {
   setTeam(team: TeamAgent[]) {
     this.team = team;
     this.hub?.setTeam(team);
+  }
+
+  /** Whether the host can answer questions (opencode's plugin API currently has no question.reply). */
+  setQuestionControl(on: boolean) {
+    this.questionControl = on;
+    this.hub?.setQuestionControl(on);
   }
 
   /** Events and their controller stay together, including snapshots and async lookups. */

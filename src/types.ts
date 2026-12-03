@@ -39,6 +39,8 @@ export interface Ask {
   title: string;
   detail?: string;
   options?: string[];
+  /** the question accepts more than one label */
+  multiple?: boolean;
 }
 
 export interface Agent {
@@ -126,6 +128,15 @@ export interface TeamAgent {
   mode?: string;
 }
 
+/** Optional per-agent look/seat from `pixel-office.json` (`agents` map). */
+export interface AgentStyle {
+  zone?: string;
+  label?: string;
+  shirt?: string;
+  acc?: string;
+  accColor?: string;
+}
+
 export interface Snapshot {
   rooms: Room[];
   agents: AgentView[];
@@ -134,6 +145,8 @@ export interface Snapshot {
   historyTruncated: boolean;
   /** configured agents (from the host), so the office can show the whole team up front */
   team?: TeamAgent[];
+  /** per-agent look/seat overrides from the config */
+  roles?: Record<string, AgentStyle>;
 }
 
 export type ControlRequest =
@@ -143,8 +156,17 @@ export type ControlRequest =
       action: "prompt";
       /** existing session to continue; when omitted the host creates one for `agent` */
       sessionID?: string;
+      /** agent to start when there is no session yet */
       agent?: string;
       text: string;
+    }
+  | {
+      action: "question";
+      sessionID: string;
+      requestID: string;
+      /** one answer per question, each a list of selected labels */
+      answers?: string[][];
+      decision?: "reply" | "reject";
     };
 
 export type Op =

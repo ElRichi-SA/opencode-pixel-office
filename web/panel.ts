@@ -1,6 +1,6 @@
 // DOM side panel + room tabs. Everything goes through textContent (no innerHTML with data).
 
-import type { Agent, ControlRequest, FeedEntry, Room } from "../src/types.ts";
+import type { Agent, Ask, ControlRequest, FeedEntry, Room } from "../src/types.ts";
 import { lookOf, roleOf, STATUS_COLOR, STATUS_LABEL } from "./roles.ts";
 import type { PersonInfo } from "./scene.ts";
 import { avatarURL, iconURL, toolIcon, type IconName } from "./sprites.ts";
@@ -36,6 +36,32 @@ function sections(container: HTMLElement, n: number): HTMLElement[] {
 const basename = (p: string) => p.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || p;
 const statusKey = (a: Agent) => (a.waiting ? "waiting" : a.status);
 const roleLabel = (name: string) => roleOf(name).label;
+
+/** Clipboard API needs a secure context; the LAN/HTTP fallback still lets the user copy an answer. */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // fall through to the legacy path
+  }
+  try {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body?.append(area);
+    area.select();
+    const ok = document.execCommand?.("copy") ?? false;
+    area.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
 
 function fmtTokens(n: number) {
   return n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n);
@@ -81,7 +107,7 @@ export interface PanelCallbacks {
   selectRoom(id: string): void;
   select(key: string | undefined): void;
   control(req: ControlRequest): Promise<void>;
-  caps(): { control: boolean; reason?: string };
+  caps(): { control: boolean; question?: boolean; reason?: string };
   workerName(agentId: string): string | undefined;
   personInfo(key: string): PersonInfo | undefined;
   roster(): PersonInfo[];
@@ -102,6 +128,8 @@ export class Panel {
   private actions = new Map<string, { text: string; error?: boolean; armedStop?: number }>();
   /** composed orders survive re-renders, keyed like the feedback above */
   private drafts = new Map<string, string>();
+  /** multi-select answers for questions, keyed by session + request */
+  private answers = new Map<string, Set<string>>();
 
   constructor(state: ClientState, cb: PanelCallbacks) {
     this.state = state;
@@ -507,7 +535,51 @@ export class Panel {
       btns.append(mk("Allow once", "once", "ok"), mk("Always allow", "always", "ok2"), mk("Reject", "reject", "no"));
       box.append(btns);
     } else if (ask.kind === "question") {
-      box.append(el("div", "muted-inline", "Please answer questions in the terminal – the plugin API cannot send answers."));
+      if (caps.question && ask.id && ask.options?.length) {
+        const selected = this.answers.get(a.id + ":" + ask.id) ?? new Set<string>();
+        this.answers.set(a.id + ":" + ask.id, selected);
+        const btns = el("div", "ask-btns");
+        for (const option of ask.options) {
+          if (ask.multiple) {
+            const b = el("button", "btn opt-btn" + (selected.has(option) ? " sel" : ""), option);
+            b.onclick = () => {
+              if (selected.has(option)) selected.delete(option);
+              else selected.add(option);
+              this.cb.touch?.();
+            };
+            btns.append(b);
+          } else {
+            const b = el("button", "btn ok", option);
+            b.onclick = () => this.run(a.id, { action: "question", sessionID: a.id, requestID: ask.id!, answers: [[option]] }, "answer sent");
+            btns.append(b);
+          }
+        }
+        if (ask.multiple) {
+          const send = el("button", "btn ok2", "Send answers");
+          send.onclick = () => this.run(a.id, { action: "question", sessionID: a.id, requestID: ask.id!, answers: [[...selected]] }, "answer sent");
+          btns.append(send);
+        }
+        const reject = el("button", "btn no", "Reject");
+        reject.onclick = () => this.run(a.id, { action: "question", sessionID: a.id, requestID: ask.id!, decision: "reject" }, "rejected");
+        btns.append(reject);
+        box.append(btns);
+      } else {
+        // no question API on this host: make the options easy to copy into the terminal
+        const row = el("div", "ask-opts");
+        for (const option of ask.options ?? []) {
+          const b = el("button", "chip copy", option);
+          b.title = "Copy this answer";
+          b.onclick = () => {
+            void copyText(option).then((ok) => {
+              this.actions.set(a.id, { text: ok ? "answer copied" : "copy failed", error: !ok });
+              this.cb.touch?.();
+            });
+          };
+          row.append(b);
+        }
+        if (row.children.length) box.append(row);
+        box.append(el("div", "muted-inline", "This opencode version has no question API. Copy an option and answer in the terminal."));
+      }
     } else if (!caps.control) {
       box.append(el("div", "muted-inline", `Controls off: ${caps.reason ?? "not available"}`));
     }

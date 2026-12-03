@@ -4,7 +4,8 @@ import { createOpencodeClient } from "@opencode-ai/sdk";
 import plugin from "../src/plugin.ts";
 import { Hub } from "../src/server.ts";
 import { Store } from "../src/store.ts";
-import { control } from "./http.ts";
+import { control, http } from "./http.ts";
+import type { ControlRequest } from "../src/types.ts";
 
 async function config(t: TestContext) {
   const probe = new Hub(new Store(), { port: 0, host: "127.0.0.1", html: "", js: "" });
@@ -77,4 +78,54 @@ test("v2 seeded sessions retain their own controller and surface returned errors
   assert.equal(response.status, 502); assert.match(response.body, /interrupt a/);
   const reply = await control(options.port, { action: "permission", sessionID: "b", requestID: "req", decision: "once" }, options.token);
   assert.equal(reply.status, 502); assert.match(reply.body, /permission b/);
+});
+
+test("v2 questions use ctx.question.reply when the host exposes it", async (t) => {
+  const options = await config(t);
+  const calls: unknown[] = [];
+  const ctx = {
+    options,
+    event: {
+      subscribe: () => ({
+        async *[Symbol.asyncIterator]() {
+          yield { type: "session.created", data: { sessionID: "s" } };
+        },
+      }),
+    },
+    session: { list: async () => [] },
+    question: {
+      reply: async (args: unknown) => { calls.push(["reply", args]); },
+      reject: async (args: unknown) => { calls.push(["reject", args]); },
+    },
+  };
+  const dispose = await plugin.setup(ctx);
+  t.after(dispose);
+
+  const caps = JSON.parse((await http(options.port, "/api/caps", { headers: { authorization: `Bearer ${options.token}` } })).body);
+  assert.equal(caps.question, true);
+  const answer: ControlRequest = { action: "question", sessionID: "s", requestID: "q1", answers: [["Postgres"]] };
+  assert.equal((await control(options.port, answer, options.token)).status, 200);
+  const reject: ControlRequest = { action: "question", sessionID: "s", requestID: "q1", decision: "reject" };
+  assert.equal((await control(options.port, reject, options.token)).status, 200);
+  assert.deepEqual(calls, [
+    ["reply", { sessionID: "s", requestID: "q1", answers: [["Postgres"]] }],
+    ["reject", { sessionID: "s", requestID: "q1" }],
+  ]);
+});
+
+test("a host without question.reply reports the capability as unavailable", async (t) => {
+  const options = await config(t);
+  const ctx = {
+    options,
+    event: { subscribe: () => ({ async *[Symbol.asyncIterator]() {} }) },
+    session: { list: async () => [] },
+  };
+  const dispose = await plugin.setup(ctx);
+  t.after(dispose);
+  const caps = JSON.parse((await http(options.port, "/api/caps", { headers: { authorization: `Bearer ${options.token}` } })).body);
+  assert.equal(caps.question, false);
+  const answer: ControlRequest = { action: "question", sessionID: "s", requestID: "q1", answers: [["x"]] };
+  const res = await control(options.port, answer, options.token);
+  assert.equal(res.status, 502);
+  assert.match(res.body, /question\.reply|owner unavailable|not found/i);
 });
