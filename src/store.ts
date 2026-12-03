@@ -202,6 +202,23 @@ export class Store {
         case "question.rejected":
           if (p.sessionID) this.setWaiting(p.sessionID, false, "", ops);
           break;
+        case "session.inbox": {
+          if (!p.sessionID) break;
+          const id = String(p.id ?? "");
+          if (!id) break;
+          const e = this.ensure(p.sessionID, ops);
+          const queue = e.agent.queue ?? [];
+          e.agent.queue = queue;
+          if (p.state === "delivered" || p.state === "cancelled") {
+            const at = queue.findIndex((q) => q.id === id);
+            if (at >= 0) queue.splice(at, 1);
+          } else if (!queue.some((q) => q.id === id)) {
+            queue.push({ id, text: head(String(p.text ?? ""), 200), delivery: str(p.delivery), at: this.clock() });
+            if (queue.length > 20) queue.splice(0, queue.length - 20);
+          }
+          this.emit(e, ops);
+          break;
+        }
       }
     } catch {
       // swallow: a malformed event must never break opencode

@@ -3,7 +3,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { BusEvent, Store } from "./store.ts";
-import type { ControlRequest, Op, TeamAgent, AgentStyle } from "./types.ts";
+import type { AgentStyle, AuditEntry, ControlRequest, Op, TeamAgent } from "./types.ts";
 
 export type Controller = (req: ControlRequest) => Promise<void>;
 
@@ -30,6 +30,9 @@ export const INGEST_HEADER = "x-pixel-office";
 
 const COOKIE = "po_token";
 const MAX_BODY = 5 * 1024 * 1024;
+const CONTROL_LIMIT = 30;
+const CONTROL_WINDOW = 10_000;
+const AUDIT_MAX = 200;
 
 const SECURITY_HEADERS = {
   "x-content-type-options": "nosniff",
@@ -170,6 +173,8 @@ export class Hub {
   private team: TeamAgent[] = [];
   private question = false;
   private styles: Record<string, AgentStyle> = {};
+  private auditLog: AuditEntry[] = [];
+  private controlHits = new Map<string, number[]>();
 
   constructor(store: Store, opts: HubOptions) {
     this.store = store;
@@ -213,6 +218,55 @@ export class Hub {
     if (!loopbackBind) return { ok: false, reason: "set PIXEL_OFFICE_TOKEN to control over the network" };
     if (!LOOPBACK_NAMES.has(hostName(req.headers.host))) return { ok: false, reason: "localhost only" };
     return { ok: true };
+  }
+
+  /** Simple sliding-window limit for control writes; the UI only needs a handful per interaction. */
+  private allowControl(req: IncomingMessage): boolean {
+    const key = req.socket.remoteAddress ?? "?";
+    const now = Date.now();
+    const recent = (this.controlHits.get(key) ?? []).filter((t) => now - t < CONTROL_WINDOW);
+    if (recent.length >= CONTROL_LIMIT) {
+      this.controlHits.set(key, recent);
+      return false;
+    }
+    recent.push(now);
+    this.controlHits.set(key, recent);
+    if (this.controlHits.size > 500) {
+      for (const [ip, hits] of this.controlHits) {
+        if (!hits.length || now - hits[hits.length - 1] > CONTROL_WINDOW) this.controlHits.delete(ip);
+      }
+    }
+    return true;
+  }
+
+  private recordAudit(entry: AuditEntry) {
+    this.auditLog.unshift(entry);
+    if (this.auditLog.length > AUDIT_MAX) this.auditLog.length = AUDIT_MAX;
+  }
+
+  /** A short, non-sensitive description for the audit row (never the prompt text). */
+  private auditDetail(body: ControlRequest): string | undefined {
+    if (body.action === "prompt") return `${body.text.length} chars`;
+    if (body.action === "question") return body.answers ? body.answers.flat().join(", ").slice(0, 80) : body.decision;
+    if (body.action === "permission") {
+      const ask = body.sessionID ? this.store.agent(body.sessionID)?.ask : undefined;
+      return ask?.title ?? body.requestID;
+    }
+    return undefined;
+  }
+
+  private controlAudit(body: ControlRequest, ok: boolean, error: string | undefined, ip: string | undefined): AuditEntry {
+    return {
+      at: Date.now(),
+      action: body.action,
+      sessionID: "sessionID" in body ? body.sessionID ?? "" : "",
+      requestID: "requestID" in body ? body.requestID : undefined,
+      decision: "decision" in body ? body.decision : undefined,
+      detail: this.auditDetail(body),
+      ok,
+      error,
+      ip,
+    };
   }
 
   get clientCount() {
@@ -291,6 +345,11 @@ export class Hub {
       if (typeof nonce !== "string" || !safeEqual(nonce, this.nonce)) return this.send(res, 403, "text/plain", "bad nonce");
       const allowed = this.controlAllowed(req);
       if (!allowed.ok) return this.send(res, 403, "text/plain", allowed.reason ?? "forbidden");
+      const ip = isLoopback(req.socket.remoteAddress) ? "local" : req.socket.remoteAddress;
+      if (!this.allowControl(req)) {
+        this.recordAudit({ at: Date.now(), action: "rate-limit", sessionID: "", ok: false, error: "too many control requests", ip });
+        return this.send(res, 429, "application/json", JSON.stringify({ ok: false, error: "too many control requests" }), { "retry-after": "2" });
+      }
       let body: unknown;
       try {
         body = JSON.parse((await readBody(req)) || "{}");
@@ -301,9 +360,14 @@ export class Hub {
         return this.send(res, 400, "text/plain", "bad request");
       }
       try {
+        // describe the request before the controller clears the pending ask
+        const entry = this.controlAudit(body, true, undefined, ip);
         await this.controller!(body);
+        this.recordAudit(entry);
         return this.send(res, 200, "application/json", JSON.stringify({ ok: true }));
       } catch (err) {
+        const entry = this.controlAudit(body, false, String(err).slice(0, 200), ip);
+        this.recordAudit(entry);
         return this.send(res, 502, "application/json", JSON.stringify({ ok: false, error: String(err) }));
       }
     }
@@ -367,6 +431,8 @@ export class Hub {
       }
       case "/api/state":
         return this.send(res, 200, "application/json", JSON.stringify(this.snapshot()));
+      case "/api/audit":
+        return this.send(res, 200, "application/json", JSON.stringify({ entries: this.auditLog }));
       case "/api/transcript": {
         const id = url.searchParams.get("id") ?? "";
         const transcript = id ? this.store.transcript(id) : undefined;

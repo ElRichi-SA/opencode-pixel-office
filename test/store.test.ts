@@ -201,3 +201,18 @@ test("full message text is kept for the conversation viewer, not just the snippe
   assert.ok((store.agent("s")?.txRev ?? 0) >= 4);
   assert.equal(store.transcript("unknown"), undefined);
 });
+
+test("inbox events maintain the queued orders shown for a session", () => {
+  const { store, ev } = setup();
+  ev("session.created", { info: { id: "s" } });
+  ev("session.inbox", { sessionID: "s", id: "i1", text: "Primera orden", delivery: "steer", state: "enqueued" });
+  ev("session.inbox", { sessionID: "s", id: "i2", text: "Segunda", delivery: "queue", state: "enqueued" });
+  assert.deepEqual(store.agent("s")?.queue?.map((q) => q.id), ["i1", "i2"]);
+  assert.equal(store.agent("s")?.queue?.[0].delivery, "steer");
+  ev("session.inbox", { sessionID: "s", id: "i1", state: "delivered" });
+  assert.deepEqual(store.agent("s")?.queue?.map((q) => q.id), ["i2"]);
+  ev("session.inbox", { sessionID: "s", id: "i2", state: "cancelled" });
+  assert.deepEqual(store.agent("s")?.queue, []);
+  for (let i = 0; i < 25; i++) ev("session.inbox", { sessionID: "s", id: "n" + i, text: "x", state: "enqueued" });
+  assert.equal(store.agent("s")?.queue?.length, 20, "bounded per agent");
+});

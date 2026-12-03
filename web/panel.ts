@@ -130,6 +130,8 @@ export class Panel {
   private drafts = new Map<string, string>();
   /** multi-select answers for questions, keyed by session + request */
   private answers = new Map<string, Set<string>>();
+  /** batch approval armed until this timestamp */
+  private armedAll = 0;
 
   constructor(state: ClientState, cb: PanelCallbacks) {
     this.state = state;
@@ -186,7 +188,28 @@ export class Panel {
     const head = el("div", "list-head");
     const busy = agents.filter((a) => a.status === "busy" || a.status === "retry").length;
     head.append(el("span", "", "Assignments"), el("span", "muted-inline", `${busy} active · ${agents.length} total`));
-    const nodes: HTMLElement[] = [head, ...(rows.length ? rows : [el("div", "muted", "No assignments right now.")])];
+    const pending = agents.filter((a) => a.waiting && a.ask?.kind === "permission" && a.ask.id);
+    const nodes: HTMLElement[] = [head];
+    if (pending.length) {
+      const armed = this.armedAll > Date.now();
+      const batch = el("div", "batch");
+      const b = el("button", "btn ok2", armed ? `Approve ${pending.length} request${pending.length === 1 ? "" : "s"}?` : `Approve all (${pending.length})`);
+      b.title = "Answer every pending permission in this room with Allow once";
+      b.onclick = () => {
+        if (!armed) {
+          this.armedAll = Date.now() + 3000;
+          this.cb.touch?.();
+          return;
+        }
+        this.armedAll = 0;
+        for (const a of pending) {
+          this.run(a.id, { action: "permission", sessionID: a.id, requestID: a.ask!.id!, decision: "once" }, "approved");
+        }
+      };
+      batch.append(b);
+      nodes.push(batch);
+    }
+    nodes.push(...(rows.length ? rows : [el("div", "muted", "No assignments right now.")]));
 
     const off = this.cb.roster().filter((p) => !p.agentId);
     if (off.length) {
@@ -302,7 +325,7 @@ export class Panel {
   }
 
   /** textarea + send button for an active session or a configured agent */
-  private composer(target: { sessionID?: string; agent?: string }): HTMLElement | undefined {
+  private composer(target: { sessionID?: string; agent?: string }, opts: { stopAndSend?: boolean } = {}): HTMLElement | undefined {
     if (!this.cb.caps().control) return;
     const key = target.sessionID ?? `agent:${target.agent}`;
     const wrap = el("div", "composer");
@@ -343,6 +366,32 @@ export class Panel {
     send.onclick = submit;
     const row = el("div", "ask-btns");
     row.append(send);
+    if (opts.stopAndSend && target.sessionID) {
+      const stop = el("button", "btn no", "Stop & send");
+      stop.setAttribute("type", "button");
+      stop.title = "Interrupt the current run, then send this order";
+      stop.onclick = () => {
+        const text = ta.value.trim();
+        if (!text) {
+          ta.focus();
+          return;
+        }
+        const sessionID = target.sessionID!;
+        this.actions.set(key, { text: "stopping…" });
+        this.cb.touch?.();
+        this.cb
+          .control({ action: "interrupt", sessionID })
+          .catch(() => undefined) // the run may already be over; sending still makes sense
+          .then(() => this.cb.control({ action: "prompt", sessionID, text }))
+          .then(() => {
+            this.drafts.delete(key);
+            this.actions.set(key, { text: "stopped · order sent" });
+          })
+          .catch((err) => this.actions.set(key, { text: `Error: ${String(err).slice(0, 120)}`, error: true }))
+          .finally(() => this.cb.touch?.());
+      };
+      row.append(stop);
+    }
     wrap.append(ta, row);
     const fb = this.actions.get(key);
     if (fb) {
@@ -382,9 +431,10 @@ export class Panel {
 
     const askParts: HTMLElement[] = [];
     if (!archived && a.ask) askParts.push(this.askBox(a));
+    if (!archived && a.queue?.length) askParts.push(this.queueBox(a));
     const ctl = archived ? undefined : this.controls(a);
     if (ctl) askParts.push(ctl);
-    const order = archived ? undefined : this.composer({ sessionID: a.id });
+    const order = archived ? undefined : this.composer({ sessionID: a.id }, { stopAndSend: a.status === "busy" || a.status === "retry" || a.waiting });
     if (order) askParts.push(order);
     swap(secAsk, askParts);
 
@@ -505,6 +555,21 @@ export class Panel {
       list.append(row);
     });
     box.append(list);
+    return box;
+  }
+
+  private queueBox(a: Agent): HTMLElement {
+    const box = el("div", "queue");
+    const head = el("div", "queue-head");
+    head.append(el("h4", "", "Queued orders"), el("span", "muted-inline", String(a.queue!.length)));
+    box.append(head);
+    for (const q of a.queue!) {
+      const row = el("div", "q-row");
+      const meta = el("div", "q-meta");
+      meta.append(el("span", "q-when", fmtAge(this.state.age(q.at))), el("span", "q-delivery", q.delivery ?? "queued"));
+      row.append(meta, el("div", "q-text", q.text));
+      box.append(row);
+    }
     return box;
   }
 

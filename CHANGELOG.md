@@ -23,6 +23,14 @@ All notable changes to this project are documented here. The format follows
 - **Configured agents at real desks.** `pixel-office.json` accepts an `agents` map (`zone`, `label`, `shirt`,
   `acc`, `accColor`) sent in snapshots as `roles`; the office seats those agents before the fictional staff, binds
   root/subagent sessions to their own people, and ignores invalid styles.
+- **Queued orders and steering.** Inbox events (`session.inbox.enqueued/delivered/cancelled`) maintain a bounded
+  per-agent queue shown in the panel, and **Stop & send** interrupts the current run before prompting. Accepted
+  orders are visible as `steer`/`queue` until the host delivers them.
+- **Batch approvals.** The room header offers *Approve all (n)* behind a two-click confirmation and answers every
+  pending permission with *Allow once*.
+- **Control log and rate limit.** The hub records the last 200 controls (action, session, decision, error, client)
+  and serves them at `GET /api/audit`; the panel shows them under *Control log*. `/api/control` allows 30 requests
+  per 10 seconds per client and returns `429` with `Retry-After`.
 - **Keyboard, screen-reader and mobile pass.** `Enter` sends an order, `Shift+Enter` adds a line, `Esc` clears the
   selection; visible focus rings, `aria-current` on selections, live regions for control feedback and the
   attention count; `prefers-reduced-motion` stops blinking and makes characters teleport; on phones the header
@@ -30,8 +38,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- The test suite now covers 84 cases, including notifications, the conversation API/cache and keyboard/ARIA
-  behaviour in the panel, agent-style validation and question answers.
+- The test suite now covers 89 cases, including notifications, the conversation API/cache and keyboard/ARIA
+  behaviour in the panel, agent-style validation, question answers, the order queue, batch approvals, the
+  control log and the rate limit.
 
 ## [0.2.0] – 2026-12-02
 

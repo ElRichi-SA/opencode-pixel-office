@@ -218,3 +218,32 @@ test("question answers are validated controls and advertise their capability", a
   const noId = { action: "question", sessionID: "s", answers: [["x"]] } as any;
   assert.equal((await control(hub.port, noId)).status, 400);
 });
+
+test("control requests are audited and rate limited per client", async (t) => {
+  const hub = new Hub(new Store(), { port: 0, host: "127.0.0.1", html: "", js: "" });
+  hub.setController(async (req) => {
+    if (req.sessionID === "bad") throw new Error("host rejected");
+  });
+  t.after(() => hub.close());
+  await hub.listen();
+
+  assert.equal((await control(hub.port, { action: "interrupt", sessionID: "s" })).status, 200);
+  let entries = JSON.parse((await http(hub.port, "/api/audit")).body).entries;
+  assert.equal(entries[0].action, "interrupt");
+  assert.equal(entries[0].ok, true);
+  assert.equal(entries[0].ip, "local");
+  assert.equal(entries[0].sessionID, "s");
+
+  assert.equal((await control(hub.port, { action: "interrupt", sessionID: "bad" })).status, 502);
+  entries = JSON.parse((await http(hub.port, "/api/audit")).body).entries;
+  assert.equal(entries[0].ok, false);
+  assert.match(entries[0].error, /host rejected/);
+
+  for (let i = 0; i < 28; i++) assert.equal((await control(hub.port, { action: "interrupt", sessionID: "s" })).status, 200);
+  const limited = await control(hub.port, { action: "interrupt", sessionID: "s" });
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers["retry-after"], "2");
+  entries = JSON.parse((await http(hub.port, "/api/audit")).body).entries;
+  assert.equal(entries[0].action, "rate-limit");
+  assert.equal(entries[0].ok, false);
+});

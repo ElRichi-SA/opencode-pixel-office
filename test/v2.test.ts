@@ -179,4 +179,8 @@ test("v2 session.inbox.enqueued records the user prompt from the inbox payload",
   assert.equal(tx.entries[0].role, "user");
   assert.equal(tx.entries[0].text, "Dime los 5 pasos");
   assert.equal(tx.entries[0].done, true);
+  assert.deepEqual(store.agent("s")?.queue?.map((q) => q.id), ["msg_user_1"]);
+  const mapper = new V2Mapper();
+  for (const m of mapper.map({ type: "session.inbox.delivered", data: { sessionID: "s", inboxID: "msg_user_1" } })) store.apply(m);
+  assert.deepEqual(store.agent("s")?.queue, []);
 });

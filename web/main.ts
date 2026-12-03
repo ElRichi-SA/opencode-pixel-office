@@ -5,6 +5,7 @@ import { Scene } from "./scene.ts";
 import { ClientState } from "./state.ts";
 import { Transcripts } from "./transcripts.ts";
 import { Notices } from "./notifications.ts";
+import { Audit } from "./audit.ts";
 import { Timeline } from "./timeline.ts";
 import { Attention } from "./attention.ts";
 import { focusActivity } from "./activity.ts";
@@ -54,6 +55,15 @@ $<HTMLButtonElement>("attention-button").onclick = () => {
 const controls = new Controls(fetch, () => (dirty = true));
 void controls.refresh();
 const transcripts = new Transcripts(fetch, () => (dirty = true));
+const auditEl = $<HTMLDetailsElement>("audit");
+const audit = new Audit($("audit-list"), $("audit-count"));
+void audit.refresh();
+auditEl.ontoggle = () => {
+  if (auditEl.open) void audit.refresh();
+};
+setInterval(() => {
+  if (auditEl.open) void audit.refresh();
+}, 10_000);
 
 // ---- notifications: browser alerts for approvals/questions/failures, plus a title badge ----
 const notifyBtn = $<HTMLButtonElement>("notify");
@@ -185,7 +195,7 @@ const select = (key: string | undefined) => {
 const panel = new Panel(state, {
   selectRoom: pickRoom,
   select,
-  control: (req) => controls.send(req),
+  control: (req) => controls.send(req).then((result) => { void audit.refresh(); return result; }),
   caps: () => controls.caps,
   workerName: (id) => scene.workerName(id),
   personInfo: (key) => scene.personInfo(key),

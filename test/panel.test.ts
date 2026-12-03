@@ -204,3 +204,61 @@ test("multi-select questions collect answers and fall back to copying without th
   assert.match(detail2.textContent, /no question API/);
   assert.ok(detail2.find("A"), "options remain visible for copying");
 });
+
+test("queued orders are listed and Stop & send interrupts before prompting", async (t) => {
+  const elements = installDOM(t);
+  const store = new Store();
+  store.apply({ type: "session.created", properties: { info: { id: "s", title: "Busy" } } });
+  store.apply({ type: "session.status", properties: { sessionID: "s", status: { type: "busy" } } });
+  store.apply({ type: "session.inbox", properties: { sessionID: "s", id: "i1", text: "Primera orden en cola", delivery: "steer", state: "enqueued" } });
+  const state = new ClientState();
+  state.load(store.snapshot());
+  const requests: ControlRequest[] = [];
+  const panel = new Panel(state, {
+    selectRoom: () => {}, select: () => {}, control: async (req) => { requests.push(req); },
+    caps: () => ({ control: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [],
+    transcript: () => undefined,
+  });
+  panel.render("s", "s");
+  const detail = elements.get("detail")!;
+  assert.match(detail.textContent, /Queued orders/);
+  assert.match(detail.textContent, /Primera orden en cola/);
+  const ta = descendants(detail).find((n) => n.tag === "textarea")!;
+  ta.value = "Cambia de rumbo";
+  detail.find("Stop & send")!.onclick!();
+  for (let i = 0; i < 6; i++) await Promise.resolve();
+  assert.deepEqual(requests, [
+    { action: "interrupt", sessionID: "s" },
+    { action: "prompt", sessionID: "s", text: "Cambia de rumbo" },
+  ]);
+  panel.render("s", "s");
+  assert.match(elements.get("detail")!.textContent, /stopped · order sent/);
+});
+
+test("batch approvals require a second click and answer every pending permission", async (t) => {
+  const elements = installDOM(t);
+  const store = new Store();
+  store.apply({ type: "session.created", properties: { info: { id: "r", title: "Room" } } });
+  for (const id of ["a", "b"]) {
+    store.apply({ type: "session.created", properties: { info: { id, parentID: "r", agent: "backend-dev" } } });
+    store.apply({ type: "permission.asked", properties: { sessionID: id, id: "p-" + id, permission: "bash", patterns: ["npm test"] } });
+  }
+  const state = new ClientState();
+  state.load(store.snapshot());
+  const requests: ControlRequest[] = [];
+  const panel = new Panel(state, {
+    selectRoom: () => {}, select: () => {}, control: async (req) => { requests.push(req); },
+    caps: () => ({ control: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [],
+    transcript: () => undefined,
+  });
+  panel.render("r", undefined);
+  elements.get("agents")!.find("Approve all (2)")!.onclick!();
+  assert.equal(requests.length, 0, "the first click only arms the batch");
+  panel.render("r", undefined);
+  elements.get("agents")!.find("Approve 2 requests?")!.onclick!();
+  for (let i = 0; i < 6; i++) await Promise.resolve();
+  assert.deepEqual(requests, [
+    { action: "permission", sessionID: "a", requestID: "p-a", decision: "once" },
+    { action: "permission", sessionID: "b", requestID: "p-b", decision: "once" },
+  ]);
+});

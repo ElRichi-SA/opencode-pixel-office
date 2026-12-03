@@ -135,6 +135,7 @@ export class V2Mapper {
         const text = str(item?.payload?.text);
         const mid = str(p.inboxID) ?? str(item?.id);
         if (!sid || item?.type !== "user" || !text || !mid) return out;
+        out.push({ type: "session.inbox", properties: { sessionID: sid, id: mid, text, delivery: str(item.delivery) ?? str(p.delivery), state: "enqueued" } });
         out.push({ type: "message.updated", properties: { info: { id: mid, sessionID: sid, role: "user" } } });
         out.push({
           type: "message.part.updated",
@@ -149,6 +150,12 @@ export class V2Mapper {
             },
           },
         });
+        return out;
+      }
+      case "session.inbox.delivered":
+      case "session.inbox.cancelled": {
+        const id = str(p.inboxID);
+        if (sid && id) out.push({ type: "session.inbox", properties: { sessionID: sid, id, state: type.endsWith("delivered") ? "delivered" : "cancelled" } });
         return out;
       }
       case "session.next.prompted": {

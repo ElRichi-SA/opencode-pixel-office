@@ -32,6 +32,28 @@ export interface Snippet {
   at: number;
 }
 
+/** A user prompt waiting in the host's inbox for this session. */
+export interface QueuedOrder {
+  id: string;
+  text: string;
+  delivery?: string;
+  at: number;
+}
+
+/** One control request recorded by the hub for the audit panel. */
+export interface AuditEntry {
+  at: number;
+  action: string;
+  sessionID: string;
+  requestID?: string;
+  decision?: string;
+  /** permission title or short reason, never the prompt text */
+  detail?: string;
+  ok: boolean;
+  error?: string;
+  ip?: string;
+}
+
 /** an open permission request or question the agent is blocked on */
 export interface Ask {
   kind: "permission" | "question";
@@ -58,6 +80,8 @@ export interface Agent {
   edits: number;
   tool?: ToolInfo;
   snippet?: Snippet;
+  /** prompts the host has accepted but not delivered yet */
+  queue?: QueuedOrder[];
   todos: Todo[];
   tokens: number;
   cost: number;

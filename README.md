@@ -55,6 +55,7 @@ has nothing to do takes a break in the lounge.
 | 💬 **Send orders from the office** | Type a follow-up for any running agent, or start one of the configured agents that has no session yet – the whole team is listed up front. |
 | 📜 **Full conversations** | Read the complete final answer of the orchestrator and every subagent, plus your own prompts, right in the panel – no more switching to opencode to see the rest. |
 | 🔔 **Alerts** | Browser notifications for approvals, questions and failures (and stuck agents), plus a pending-count tab title. Optional chime; one click to enable. |
+| 📥 **Queued orders & control log** | See the prompts the host has accepted but not delivered, stop a run and send the next order in one click, approve all pending permissions, and inspect every control the UI sent. |
 | 🔎 **Needs attention** | One queue across all rooms: approvals and questions, unresolved failures and agents with no activity for 10 minutes. |
 | 🧵 **Threads & timeline** | Who delegated to whom, plus working / waiting / retrying / idle / failed intervals with work and wait totals. |
 | 🏢 **Building** | One floor per project folder, one office per session, an elevator in between. |
@@ -98,8 +99,8 @@ Version `0.2.0` focuses on opencode **2.4.x** (the V2 plugin host), whose event 
   (`team`), and the panel lists everyone who has no active session under **Team** – click one to inspect it and
   send the first order.
 - **Tests.** `npm test` now covers the V2 question/permission shapes, agent prompts and routing, the hardened JSON
-  endpoints, the team snapshot, both composer paths, the conversation cache/API, notifications and agent styles:
-  **84 tests**.
+  endpoints, the team snapshot, both composer paths, the conversation cache/API, notifications, agent styles,
+  the order queue, batch approvals, the control log and the rate limit: **89 tests**.
 - **Full conversations (unreleased).** The agent panel shows every user prompt and the complete replies under
   *Conversation* (`GET /api/transcript`), with the final answer marked. The live snapshot stays small and the store
   keeps up to 200 messages / 120k characters per agent. V2 user prompts are taken from `session.inbox.enqueued`
@@ -119,7 +120,10 @@ Version `0.2.0` focuses on opencode **2.4.x** (the V2 plugin host), whose event 
 
 - Question *answers* need `question.reply`. The current 2.4.x plugin API only exposes permission replies; the fork
   already ships the control and UI for hosts that add it, with a copy fallback until then.
-- History is in memory and is lost when opencode restarts or the plugin hot-reloads.
+- History, conversations, queued orders and the control log are in memory and are lost when opencode restarts or
+  the plugin hot-reloads.
+- Queued prompts can be listed but not cancelled: the plugin host exposes no cancel API (the HTTP inbox endpoint
+  is not available to plugins yet).
 
 Upstream project, issues and original documentation:
 [gingerthighs/opencode-pixel-office](https://github.com/gingerthighs/opencode-pixel-office).
@@ -330,6 +334,13 @@ clears it; deleting a session removes its record. Nothing is written to disk.
 - **Questions:** when the opencode host exposes a question API, answer with the option buttons (single or
   multi-select) or send *Reject*. On versions without it, the panel offers copy buttons for the options and asks
   you to answer in the terminal.
+- **Queued orders:** prompts the host accepted while the agent was busy appear under *Queued orders* with their
+  delivery mode (`steer`/`queue`) until the host delivers them. **Stop & send** interrupts the current run and
+  sends the composed order. Cancelling a queued prompt is not exposed by the plugin API.
+- **Batch approvals:** the assignments header shows *Approve all (n)* when the room has pending permissions; the
+  first click arms it, the second answers each with *Allow once*.
+- **Control log:** every control the UI sends (approval, stop, order, answer, rate limit) is recorded in memory by
+  the hub and listed under *Control log* with time, target, decision and errors. The log never stores prompt text.
 
 ### Conversation
 
@@ -413,6 +424,8 @@ Otto always takes the main session of a room. Subagents go to the matching free 
   UI (token or loopback cookie) can read them; keep the token private and prefer Tailscale over a public port.
 - **Forwarded controls** go back to the process that owns the session through a private loopback listener with a
   random per-process token. Its credentials never appear in UI snapshots.
+- **Rate limit:** `/api/control` allows 30 requests per 10 seconds per client and answers `429` with `Retry-After`
+  beyond that. The control log is kept in memory (200 entries) and disappears when the plugin restarts.
 - **Token file:** the installer writes `pixel-office.json` with mode `600` (readable by you only).
 - **No third parties:** the font is embedded and the page loads nothing from other servers (strict CSP).
 - **Debug sampling** is off by default (see [Troubleshooting](#-troubleshooting)).
@@ -507,6 +520,7 @@ of prompts and commands – so this is off by default, the file is readable by y
   exposes a question API. The current 2.4.x plugin API does not, so the panel shows copy buttons and the request
   stays in the terminal.
 - **History** lives in memory and is lost when opencode restarts or the plugin reloads.
+- **Queued prompts** are listed but cannot be cancelled from the panel: the plugin host exposes no cancel API.
 - **Early history:** sessions that ran before the plugin loaded show up, but their past activity is unknown.
 - **Not on npm yet** – use the install scripts or the file from the releases page.
 

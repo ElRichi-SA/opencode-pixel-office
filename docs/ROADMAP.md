@@ -23,8 +23,8 @@ Estimates use S ≤ 2 days, M 3–5 days, L 5–10 days (one developer, includin
 | A5 | Mobile + accessibility pass | high | M | low | done |
 | A6 | Persist history across restarts | medium | M | privacy | 0.3 |
 | A7 | Markdown rendering and copy buttons in the conversation | medium | S | low | 0.3 |
-| B1 | Order queue and steering (inbox) | high | M | medium | 0.4 |
-| B2 | Approval policies and audit log | high | M | security | 0.4 |
+| B1 | Order queue and steering (inbox) | high | M | medium | partial |
+| B2 | Approval policies and audit log | high | M | security | partial |
 | B3 | Cost / token dashboard with budgets | medium | S | low | 0.4 |
 | B4 | Session management (rename, archive, delete) | medium | S | low | 0.4 |
 | B5 | Read-only viewer role / token scopes | medium | M | security | 0.4 |
@@ -45,7 +45,8 @@ Estimates use S ≤ 2 days, M 3–5 days, L 5–10 days (one developer, includin
 > agents at real desks), A4 (browser alerts + title badge) and A5 (keyboard, ARIA, reduced motion and mobile pass)
 > are done. A1 is partly done: the control, capability, option buttons and copy fallback ship, while an upstream
 > `question.reply` is still needed for real answers. The base conversation renders plain text; A7 adds formatting
-> and copy actions.
+> and copy actions. B1 ships the queue view, Stop & send and batch approvals; cancelling a queued item waits for a
+> host API. B2 ships the rate limit, the control log and batch approvals; per-project auto-approve policies remain.
 
 ### A1. Answer questions from the UI (partial: control + fallback shipped)
 
@@ -158,7 +159,7 @@ Acceptance: a markdown-heavy answer is readable, no script or remote content exe
 
 ## Phase 2 — control center (0.4)
 
-### B1. Order queue and steering (high, M)
+### B1. Order queue and steering (partial)
 
 - Show the session's inbox/queued prompts (opencode's V2 `session.inbox.*` events) in the panel.
 - Send several orders while busy; cancel a queued one; *Stop & send* = interrupt with a follow-up.
@@ -166,7 +167,7 @@ Acceptance: a markdown-heavy answer is readable, no script or remote content exe
   `session.next.prompt.admitted`, `session.next.prompted`).
 - Tests for queue rendering and cancel routing.
 
-### B2. Approval policies and audit log (high, M)
+### B2. Approval policies and audit log (partial)
 
 - Audit: append every control decision (who/what/when/decision) to a local log, viewable in the panel.
 - Policies per project: "always allow this pattern for this session/project" as a UI convenience,
@@ -250,6 +251,6 @@ Seasonal/day-night skins, zoom levels, high-contrast theme; all procedural, no e
 
 1. **A4 + A5** (quick wins, no API risk) → done in the unreleased 0.3 line.
 2. **A1 fallback + upstream PR**, **A2** → A2 and the A1 fallback are done; the upstream PR remains.
-3. **B1 + B2** → turn the office into a real control center.
+3. **B1 + B2** → queue, Stop & send, batch approvals, control log and rate limit are done; cancel/policies remain.
 4. **C2 + C3** → make releases and regressions safe before growing the surface.
 5. **A3, A6, B3–B6, C1, C4–C6** as capacity allows.
