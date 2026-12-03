@@ -1,6 +1,6 @@
 # Roadmap — implementation plan for the fork
 
-Status: draft · applies to `0.2.0` (opencode 2.4.x V2 host) · owner: ElRichi-SA
+Status: active · applies to `0.3.0` (opencode 2.4.x V2 host) · owner: ElRichi-SA
 
 This plan lists what could be added to `opencode-pixel-office` next, ordered by user value against effort.
 It assumes the constraints of the current design, which should not regress:
@@ -18,11 +18,11 @@ Estimates use S ≤ 2 days, M 3–5 days, L 5–10 days (one developer, includin
 |----|------|-------|--------|------|--------|
 | A1 | Answer questions from the UI | very high | M | API dependency | partial |
 | A2 | Custom agents at real desks (roles config) | high | M | low | done |
-| A3 | New session in a chosen project/directory | high | M | host limitation | 0.3 |
+| A3 | New session in a chosen project/directory | high | M | host limitation | later |
 | A4 | Notifications (browser + title badge + sound) | high | S | low | done |
 | A5 | Mobile + accessibility pass | high | M | low | done |
-| A6 | Persist history across restarts | medium | M | privacy | 0.3 |
-| A7 | Markdown rendering and copy buttons in the conversation | medium | S | low | 0.3 |
+| A6 | Persist history across restarts | medium | M | privacy | later |
+| A7 | Markdown rendering and copy buttons in the conversation | medium | S | low | later |
 | B1 | Order queue and steering (inbox) | high | M | medium | partial |
 | B2 | Approval policies and audit log | high | M | security | partial |
 | B3 | Cost / token dashboard with budgets | medium | S | low | done |
@@ -30,8 +30,8 @@ Estimates use S ≤ 2 days, M 3–5 days, L 5–10 days (one developer, includin
 | B5 | Read-only viewer role / token scopes | medium | M | security | done |
 | B6 | Search, filters and pinned rooms | medium | S | low | done |
 | C1 | i18n (en/es) | medium | S | low | 0.5 |
-| C2 | CI matrix + release automation + npm | high | M | low | 0.5 |
-| C3 | E2E and visual regression tests | high | M | low | 0.5 |
+| C2 | CI matrix + release automation + npm | high | M | low | done |
+| C3 | E2E and visual regression tests | high | M | low | done |
 | C4 | Performance budget and SSE backpressure | medium | M | low | 0.5 |
 | C5 | Optional metrics / uptime endpoint | low | S | low | 0.6 |
 | C6 | Themes and reduced-motion presets | low | S | low | 0.6 |
@@ -48,7 +48,10 @@ Estimates use S ≤ 2 days, M 3–5 days, L 5–10 days (one developer, includin
 > and copy actions. B1 ships the queue view, Stop & send and batch approvals; cancelling a queued item waits for a
 > host API. B2 ships the rate limit, the control log and batch approvals; per-project auto-approve policies remain.
 > B3 (usage + budget), B5 (viewer token) and B6 (search/filter/pin) are done. B4 ships rename and delete; the host
-> exposes no archive API yet.
+> exposes no archive API yet. C2 (CI + releases) and C3 (E2E + visual baseline) are done.
+>
+> **Decision (2026-12-03):** the remaining A1 (upstream `question.reply`), A3 (project directory) and A6
+> (persistence) move to the **end** of the roadmap.
 
 ### A1. Answer questions from the UI (partial: control + fallback shipped)
 
@@ -206,14 +209,14 @@ does not move away. Persist in `localStorage` only.
 ### C1. i18n (medium, S)
 Extract UI strings into `web/i18n.ts` (en, es) with a `locale` config. Keep `textContent`-only rendering.
 
-### C2. CI, releases and npm (high, M)
+### C2. CI, releases and npm (done)
 - GitHub Actions: matrix Node 22/24 × Linux/macOS/Windows running `typecheck` + `test`.
 - Tag-driven release: build `dist/pixel-office.js`, attach it with a SHA-256 checksum, generate notes
   from the changelog, and publish to npm (`opencode-pixel-office-fork` or a scoped name).
 - `install.sh` verifies the checksum; add `--version` and `--check`.
 - Upstream sync: a scheduled job opens a PR when `gingerthighs/opencode-pixel-office` moves ahead.
 
-### C3. E2E and visual regression (high, M)
+### C3. E2E and visual regression (done)
 Playwright against `npm run mock`: send an order, approve, stop, switch rooms, resize mobile. Screenshot
 the canvas at fixed times (deterministic seed) and diff with a small tolerance.
 
@@ -251,8 +254,8 @@ Seasonal/day-night skins, zoom levels, high-contrast theme; all procedural, no e
 
 ## Suggested order of work
 
-1. **A4 + A5** (quick wins, no API risk) → done in the unreleased 0.3 line.
+1. **A4 + A5** (quick wins, no API risk) → done in 0.3.0.
 2. **A1 fallback + upstream PR**, **A2** → A2 and the A1 fallback are done; the upstream PR remains.
 3. **B1 + B2** → queue, Stop & send, batch approvals, control log and rate limit are done; cancel/policies remain.
-4. **C2 + C3** → make releases and regressions safe before growing the surface.
-5. **A3, A6, B3–B6, C1, C4–C6** as capacity allows (B3, B5 and B6 are done; B4 is partial).
+4. **C2 + C3** → done: CI matrix, tag-driven release with checksum, Playwright E2E and a frozen-canvas baseline.
+5. **C1, C4–C6** as capacity allows, then **A1 upstream, A3 and A6 at the end** (deferred by decision).

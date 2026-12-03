@@ -3,7 +3,7 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.3.0] – 2026-12-03
 
 ### Added
 
@@ -44,9 +44,19 @@ All notable changes to this project are documented here. The format follows
   attention count; `prefers-reduced-motion` stops blinking and makes characters teleport; on phones the header
   stays visible, tap targets grow, the composer uses 16px text and the selected detail moves to the top.
 
+### Testing and delivery
+
+- CI matrix (Node 22/24 × Linux/macOS/Windows) running typecheck and the unit suite; a separate Playwright job
+  runs the end-to-end suite against a deterministic fixture.
+- Tag-driven release: builds `dist/pixel-office.js`, writes a SHA-256 checksum, publishes the GitHub release and
+  optionally publishes to npm when `NPM_TOKEN` is configured.
+- Weekly upstream check opens a de-duplicated issue when the original project moves ahead.
+- Playwright E2E covers approvals, batch approvals, queue + Stop & send, full conversations, the viewer role,
+  mobile layout and a frozen-canvas visual baseline (`npm run test:e2e`, `npm run test:e2e:update`).
+
 ### Changed
 
-- The test suite now covers 92 cases, including notifications, the conversation API/cache and keyboard/ARIA
+- The unit suite now covers 92 cases, including notifications, the conversation API/cache and keyboard/ARIA
   behaviour in the panel, agent-style validation, question answers, the order queue, batch approvals, the
   control log, the rate limit, viewer roles, usage, filters and session actions.
 
@@ -97,4 +107,5 @@ First public release.
   strict CSP, embedded font, opt-in debug sampling.
 
 [0.1.0]: https://github.com/gingerthighs/opencode-pixel-office/releases/tag/v0.1.0
+[0.3.0]: https://github.com/ElRichi-SA/opencode-pixel-office/releases/tag/v0.3.0
 [0.2.0]: https://github.com/ElRichi-SA/opencode-pixel-office/releases/tag/v0.2.0

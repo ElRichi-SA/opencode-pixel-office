@@ -12,7 +12,7 @@ has nothing to do takes a break in the lounge.
 > Maintained by [ElRichi-SA](https://github.com/ElRichi-SA). It keeps the original design, MIT license and credits,
 > and adds the fixes and features listed in [Changes in this fork](#-changes-in-this-fork).
 
-![Version](https://img.shields.io/badge/version-0.2.0-ffd43b)
+![Version](https://img.shields.io/badge/version-0.3.0-ffd43b)
 ![opencode](https://img.shields.io/badge/opencode-1.x%20%7C%202.x-ffd43b)
 ![oh-my-opencode](https://img.shields.io/badge/oh--my--opencode-slim%20%26%20classic-7048e8)
 ![Node](https://img.shields.io/badge/build-node%20%E2%89%A5%2022.18-339933?logo=node.js&logoColor=white)
@@ -70,7 +70,7 @@ has nothing to do takes a break in the lounge.
 ## 🍴 Changes in this fork
 
 Fork of [`gingerthighs/opencode-pixel-office`](https://github.com/gingerthighs/opencode-pixel-office) at `v0.1.0`.
-Version `0.2.0` focuses on opencode **2.4.x** (the V2 plugin host), whose event names and APIs differ from the
+Version `0.3.0` focuses on opencode **2.4.x** (the V2 plugin host), whose event names and APIs differ from the
 1.x events the original adapter expected.
 
 ### Fixed
@@ -105,23 +105,24 @@ Version `0.2.0` focuses on opencode **2.4.x** (the V2 plugin host), whose event 
 - **Tests.** `npm test` now covers the V2 question/permission shapes, agent prompts and routing, the hardened JSON
   endpoints, the team snapshot, both composer paths, the conversation cache/API, notifications, agent styles,
   the order queue, batch approvals, the control log, the rate limit, viewer roles, usage, filters and session
-  actions: **92 tests**.
-- **Full conversations (unreleased).** The agent panel shows every user prompt and the complete replies under
+  actions: **92 unit tests**, plus **5 Playwright E2E** checks (approvals, queue, conversations, viewer, mobile,
+  visual baseline).
+- **Full conversations.** The agent panel shows every user prompt and the complete replies under
   *Conversation* (`GET /api/transcript`), with the final answer marked. The live snapshot stays small and the store
   keeps up to 200 messages / 120k characters per agent. V2 user prompts are taken from `session.inbox.enqueued`
   (or `session.next.prompted` where available), so they are recorded too.
-- **Alerts and accessibility (unreleased).** Browser notifications for approvals, questions, failures and stuck
+- **Alerts and accessibility.** Browser notifications for approvals, questions, failures and stuck
   agents with a pending-count tab title and an optional chime; `Enter`/`Shift+Enter`, `Esc`, focus rings,
   `aria-current`/live regions, `prefers-reduced-motion`, and a mobile pass (sticky header, larger tap targets,
   detail-first layout).
-- **Question answers (forward-compatible, unreleased).** A new `question` control, a capability flag and option
+- **Question answers (forward-compatible).** A new `question` control, a capability flag and option
   buttons with multi-select and *Reject*. The current opencode 2.4.x plugin API has no `question.reply`, so the
   panel falls back to copy buttons and keeps the terminal path.
-- **Configured agents at real desks (unreleased).** An `agents` map in `pixel-office.json` gives each custom agent
+- **Configured agents at real desks.** An `agents` map in `pixel-office.json` gives each custom agent
   a zone/desk, label, shirt and accessory; their sessions bind to those people instead of appearing as temps, and
   unused fictional staff step aside when a zone is full.
 
-- **Usage, filters, pins and session actions (unreleased).** Per-room/all-room token and cost totals with an
+- **Usage, filters, pins and session actions.** Per-room/all-room token and cost totals with an
   optional budget warning; search, waiting/failed/busy filters and a pinned room for *Follow*; inline rename and
   two-click delete; plus a read-only `viewerToken` that can never control the office.
 
@@ -228,6 +229,15 @@ git pull
 ```
 
 opencode 2.x hot-reloads the new file; open browser tabs reconnect on their own.
+
+Tagged releases on GitHub attach the built `pixel-office.js` and a SHA-256 checksum. If you install from a release
+instead of building, verify it first:
+
+```bash
+sha256sum -c pixel-office.js.sha256   # macOS: shasum -a 256 -c ...
+```
+
+CI runs the unit suite on Node 22/24 across Linux, macOS and Windows plus a Playwright E2E job for every push.
 
 ### Uninstall
 
@@ -562,6 +572,9 @@ of prompts and commands – so this is off by default, the file is readable by y
 npm install
 npm run mock        # demo without opencode: http://127.0.0.1:4777 (MOCK_SPEED=1 for fast, PIXEL_OFFICE_PORT to change)
 npm test            # builds first; reducer, adapters, forwarding, controls, activity, UI, server protection
+npm run test:e2e    # Playwright against a deterministic fixture (install browsers once)
+npm run test:e2e:update  # regenerate the frozen-canvas baseline
+
 npm run typecheck
 npm run build       # → dist/pixel-office.js
 ```
