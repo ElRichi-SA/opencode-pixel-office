@@ -17,6 +17,8 @@ export class ClientState {
   roles: Record<string, AgentStyle> = {};
   /** optional USD budget from the config */
   budget?: number;
+  /** UI language from the config */
+  locale = "en";
   connected = false;
   /** true once a snapshot (plain or SSE) has been applied */
   loaded = false;
@@ -36,6 +38,7 @@ export class ClientState {
     this.team = s.team ?? [];
     this.roles = s.roles ?? {};
     this.budget = s.budget;
+    this.locale = s.locale === "es" ? "es" : "en";
     this.skew = Date.now() - s.now;
     for (const r of s.rooms) this.rooms.set(r.id, r);
     for (const { feed, ...a } of s.agents) {

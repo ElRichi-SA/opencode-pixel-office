@@ -35,6 +35,8 @@ const MAX_BODY = 5 * 1024 * 1024;
 const CONTROL_LIMIT = 30;
 const CONTROL_WINDOW = 10_000;
 const AUDIT_MAX = 200;
+const SSE_FLUSH_MS = 50;
+const SSE_LIMIT = 512 * 1024;
 
 const SECURITY_HEADERS = {
   "x-content-type-options": "nosniff",
@@ -109,6 +111,55 @@ function isControl(body: any): body is ControlRequest {
       ["once", "always", "reject"].includes(body.decision)));
 }
 
+/** Coalesces replaceable ops so one SSE frame carries the latest state instead of every intermediate one. */
+export function coalesceOps(ops: Op[]): Op[] {
+  const out: Op[] = [];
+  const index = new Map<string, number>();
+  const removed = new Set<string>();
+  let truncated = false;
+  for (const op of ops) {
+    if (op.op === "agent-remove" || op.op === "history-remove") {
+      removed.add("s:" + op.id);
+      out.push(op);
+      continue;
+    }
+    if (op.op === "room-remove") {
+      removed.add("r:" + op.id);
+      out.push(op);
+      continue;
+    }
+    if (op.op === "agent" || op.op === "room" || op.op === "history" || op.op === "team") {
+      const key = op.op === "agent" ? "a:" + op.agent.id
+        : op.op === "room" ? "r:" + op.room.id
+          : op.op === "history" ? "h:" + op.record.agent.id
+            : "team";
+      const id = op.op === "agent" ? op.agent.id : op.op === "room" ? op.room.id : op.op === "history" ? op.record.agent.id : undefined;
+      if (id && removed.has("s:" + id)) continue;
+      const at = index.get(key);
+      if (at !== undefined) out[at] = op;
+      else {
+        index.set(key, out.length);
+        out.push(op);
+      }
+      continue;
+    }
+    if (op.op === "history-truncated") {
+      if (!truncated) {
+        truncated = true;
+        out.push(op);
+      }
+      continue;
+    }
+    out.push(op);
+  }
+  return out;
+}
+
+interface SseClient {
+  res: ServerResponse;
+  stale: boolean;
+}
+
 function isForwarder(value: any): value is Forwarder {
   return !!value && typeof value.id === "string" && value.id.length <= 128 &&
     Number.isInteger(value.port) && value.port > 0 && value.port < 65536 &&
@@ -171,7 +222,9 @@ export class ControlRelay {
 export class Hub {
   readonly store: Store;
   private opts: HubOptions;
-  private clients = new Set<ServerResponse>();
+  private clients = new Set<SseClient>();
+  private pendingOps: Op[] = [];
+  private flushTimer?: ReturnType<typeof setTimeout>;
   private server?: Server;
   private timers: ReturnType<typeof setInterval>[] = [];
   /** per-process secret embedded in the page; control requests must echo it (blocks cross-site POSTs) */
@@ -181,6 +234,7 @@ export class Hub {
   private question = false;
   private styles: Record<string, AgentStyle> = {};
   private budget?: number;
+  private locale = "en";
   private auditLog: AuditEntry[] = [];
   private controlHits = new Map<string, number[]>();
 
@@ -215,8 +269,12 @@ export class Hub {
     this.budget = Number.isFinite(budget) && budget! > 0 ? budget : undefined;
   }
 
+  setLocale(locale: string) {
+    this.locale = locale === "es" ? "es" : "en";
+  }
+
   private snapshot() {
-    return { ...this.store.snapshot(), team: this.team, roles: this.styles, budget: this.budget };
+    return { ...this.store.snapshot(), team: this.team, roles: this.styles, budget: this.budget, locale: this.locale };
   }
 
   /**
@@ -297,8 +355,38 @@ export class Hub {
 
   broadcast(ops: Op[]) {
     if (!ops.length || !this.clients.size) return;
+    this.pendingOps.push(...ops);
+    if (this.flushTimer) return;
+    this.flushTimer = setTimeout(() => {
+      this.flushTimer = undefined;
+      this.flushOps();
+    }, SSE_FLUSH_MS);
+    this.flushTimer.unref?.();
+  }
+
+  private flushOps() {
+    if (!this.pendingOps.length) return;
+    const ops = coalesceOps(this.pendingOps.splice(0));
+    if (!ops.length) return;
     const msg = `event: ops\ndata: ${JSON.stringify(ops)}\n\n`;
-    for (const c of this.clients) c.write(msg);
+    for (const client of this.clients) {
+      if (client.stale) continue;
+      if (client.res.writableLength > SSE_LIMIT) {
+        // the consumer is behind: drop this frame and send a full snapshot once it drains
+        client.stale = true;
+        client.res.once("drain", () => {
+          client.stale = false;
+          this.sendSnapshot(client.res);
+        });
+        continue;
+      }
+      client.res.write(msg);
+    }
+  }
+
+  private sendSnapshot(res: ServerResponse) {
+    if (res.writableEnded || res.destroyed) return;
+    res.write(`event: snapshot\ndata: ${JSON.stringify(this.snapshot())}\n\n`);
   }
 
   listen(): Promise<void> {
@@ -317,7 +405,7 @@ export class Hub {
         this.timers.push(
           setInterval(() => this.broadcast(this.store.tick()), 250),
           setInterval(() => {
-            for (const c of this.clients) c.write(": ping\n\n");
+            for (const c of this.clients) if (!c.stale) c.res.write(": ping\n\n");
           }, 15_000),
         );
         for (const t of this.timers) (t as { unref?: () => void }).unref?.();
@@ -329,7 +417,10 @@ export class Hub {
   async close() {
     for (const t of this.timers) clearInterval(t);
     this.timers = [];
-    for (const c of this.clients) c.end();
+    clearTimeout(this.flushTimer);
+    this.flushTimer = undefined;
+    this.pendingOps = [];
+    for (const c of this.clients) c.res.end();
     this.clients.clear();
     const s = this.server;
     this.server = undefined;
@@ -484,8 +575,9 @@ export class Hub {
       "x-accel-buffering": "no",
     });
     res.write(`retry: 3000\n\nevent: snapshot\ndata: ${JSON.stringify(this.snapshot())}\n\n`);
-    this.clients.add(res);
-    req.on("close", () => this.clients.delete(res));
+    const client: SseClient = { res, stale: false };
+    this.clients.add(client);
+    req.on("close", () => this.clients.delete(client));
   }
 
   private send(res: ServerResponse, status: number, type: string, body: string, extra: Record<string, string> = {}) {

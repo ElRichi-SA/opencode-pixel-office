@@ -3,6 +3,21 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **English/Spanish UI.** `locale` in `pixel-office.json` (or `?lang=es` in the URL) translates the header, panel,
+  conversations, queues, approvals, attention queue, control log, usage, notifications and timeline. Canvas art
+  (room signs, ticker) stays untranslated.
+
+### Changed
+
+- **SSE batching and backpressure.** Ops are flushed every 50 ms with replaceable ops coalesced per agent/room;
+  clients more than 512 KB behind are skipped until they drain and then receive a full snapshot.
+- **Size budget.** The built plugin is checked against 1.5 MB raw / 400 KB gzip in the unit suite.
+- The test suite now covers 97 unit cases and 6 Playwright E2E checks (including the Spanish UI).
+
 ## [0.3.0] – 2026-12-03
 
 ### Added

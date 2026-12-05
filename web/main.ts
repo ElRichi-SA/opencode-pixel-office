@@ -7,6 +7,7 @@ import { Transcripts } from "./transcripts.ts";
 import { Notices } from "./notifications.ts";
 import { Audit } from "./audit.ts";
 import { Usage } from "./usage.ts";
+import { applyStatic, setLocale, t } from "./i18n.ts";
 import { Timeline } from "./timeline.ts";
 import { Attention } from "./attention.ts";
 import { focusActivity } from "./activity.ts";
@@ -32,12 +33,19 @@ const store = {
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
+const params = new URLSearchParams(location.search);
+const localeOverride = params.get("lang") ?? undefined;
 const state = new ClientState();
 const scene = new Scene($<HTMLCanvasElement>("office"), state);
 state.onReset = () => {
+  setLocale(localeOverride ?? state.locale);
+  applyStatic();
+  applyNoticeMode();
   setAgentStyles(state.roles);
   scene.reset();
 };
+setLocale(localeOverride ?? "en");
+applyStatic();
 const follow = $<HTMLInputElement>("follow");
 const showAll = $<HTMLInputElement>("show-all");
 const threads = $<HTMLInputElement>("threads");
@@ -115,16 +123,12 @@ function applyNoticeMode() {
   notices.enabled = noticeMode > 0 && canNotify && Notification.permission === "granted";
   if (!canNotify) {
     notifyBtn.disabled = true;
-    notifyBtn.textContent = "🔔 Alerts";
-    notifyBtn.title = "Notifications need https or localhost";
+    notifyBtn.textContent = t("alertsOff");
+    notifyBtn.title = t("alertsNeedSecure");
     return;
   }
-  notifyBtn.textContent = noticeMode === 0 ? "🔔 Alerts" : noticeMode === 2 ? "🔔 Alerts ♪" : "🔕 Alerts";
-  notifyBtn.title = noticeMode === 0
-    ? "Enable browser notifications for approvals, questions and failures"
-    : noticeMode === 1
-      ? "Notifications on – click to add a sound"
-      : "Notifications + sound on – click to turn off";
+  notifyBtn.textContent = noticeMode === 0 ? t("alertsOff") : noticeMode === 2 ? t("alertsSound") : t("alertsOn");
+  notifyBtn.title = noticeMode === 0 ? t("alertsOffTitle") : noticeMode === 1 ? t("alertsOnTitle") : t("alertsSoundTitle");
   notifyBtn.setAttribute("aria-pressed", String(notices.enabled));
   store.set("notify", String(noticeMode));
 }
@@ -141,7 +145,7 @@ notifyBtn.onclick = async () => {
       }
     }
     if (permission !== "granted") {
-      notifyBtn.title = "The browser blocked notifications for this page";
+      notifyBtn.title = t("alertsBlockedTitle");
       return;
     }
     try {
@@ -168,7 +172,6 @@ let rendered = -1;
 let dirty = true;
 
 // ?threads=1&timeline=1&follow=0&view=building override the remembered toggles (handy for links)
-const params = new URLSearchParams(location.search);
 
 const bindToggle = (el: HTMLInputElement, key: string, def: boolean, apply: (on: boolean) => void) => {
   el.checked = (params.get(key) ?? store.get(key) ?? (def ? "1" : "0")) === "1";
@@ -250,7 +253,7 @@ function chooseRoom() {
     store.set("pin", undefined);
   }
   pinBtn.setAttribute("aria-pressed", String(!!pinned && pinned === roomId));
-  pinBtn.textContent = pinned && pinned === roomId ? "📌 Pinned" : "📌 Pin";
+  pinBtn.textContent = t(pinned && pinned === roomId ? "pinned" : "pin");
   pinBtn.disabled = !roomId;
   if (follow.checked) {
     // a pinned room wins over the "most recently busy" heuristic
@@ -304,7 +307,7 @@ function connect() {
     state.load(JSON.parse((e as MessageEvent).data) as Snapshot);
     state.setConnected(true);
     conn.className = "conn ok";
-    conn.title = "connected";
+    conn.title = t("connected");
     dirty = true;
   });
   es.addEventListener("ops", (e) => state.apply(JSON.parse((e as MessageEvent).data) as Op[]));
@@ -312,7 +315,7 @@ function connect() {
     state.setConnected(false);
     dirty = true;
     conn.className = "conn bad";
-    conn.title = "disconnected – reconnecting…";
+    conn.title = t("disconnected");
   };
 }
 

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { request } from "node:http";
-import { ControlRelay, Hub, hostAllowed, hostName, INGEST_HEADER } from "../src/server.ts";
+import { get, request } from "node:http";
+import { coalesceOps, ControlRelay, Hub, hostAllowed, hostName, INGEST_HEADER } from "../src/server.ts";
 import { Store } from "../src/store.ts";
 import { control, http } from "./http.ts";
 import type { ControlRequest, Op, Snapshot } from "../src/types.ts";
@@ -289,4 +289,63 @@ test("a viewer token can read the office but never control it", async (t) => {
   const cookie = redirect.headers["set-cookie"]?.[0] ?? "";
   assert.match(cookie, /po_token=view/);
   assert.doesNotMatch(cookie, /ctl/);
+});
+
+const testAgent = (id: string, tokens = 0): Op => ({
+  op: "agent",
+  agent: {
+    id, roomId: "r", name: id, title: id, status: "idle", waiting: false,
+    files: [], edits: 0, todos: [], tokens, cost: 0, createdAt: 0, updatedAt: 0, lastActivityAt: 0,
+  },
+});
+
+test("coalesceOps keeps the last replaceable op and every feed entry", () => {
+  const out = coalesceOps([
+    testAgent("a", 1),
+    { op: "feed", id: "a", entry: { ts: 1, kind: "text", text: "first" } },
+    testAgent("a", 7),
+    testAgent("b"),
+    { op: "room", room: { id: "r", title: "one", directory: "/x", createdAt: 0, updatedAt: 0 } },
+    { op: "room", room: { id: "r", title: "two", directory: "/x", createdAt: 0, updatedAt: 0 } },
+    { op: "team", team: [{ name: "a" }] },
+    { op: "team", team: [{ name: "b" }] },
+    { op: "history-truncated" },
+    { op: "history-truncated" },
+    { op: "agent-remove", id: "gone" },
+    testAgent("gone"),
+  ]);
+  assert.equal(out.filter((o) => o.op === "agent").length, 2);
+  const agentA = out.find((o): o is Extract<Op, { op: "agent" }> => o.op === "agent" && o.agent.id === "a");
+  assert.equal(agentA?.agent.tokens, 7);
+  assert.equal(out.filter((o) => o.op === "feed").length, 1);
+  assert.equal(out.filter((o) => o.op === "room").length, 1);
+  assert.equal((out.find((o) => o.op === "room") as any).room.title, "two");
+  assert.equal(out.filter((o) => o.op === "team").length, 1);
+  assert.equal((out.find((o) => o.op === "team") as any).team[0].name, "b");
+  assert.equal(out.filter((o) => o.op === "history-truncated").length, 1);
+  assert.equal(out.some((o) => o.op === "agent" && o.agent.id === "gone"), false);
+});
+
+test("SSE clients receive one coalesced frame per flush window", async (t) => {
+  const hub = new Hub(new Store(), { port: 0, host: "127.0.0.1", html: "", js: "" });
+  t.after(() => hub.close());
+  await hub.listen();
+  const chunks: string[] = [];
+  const req = get({ host: "127.0.0.1", port: hub.port, path: "/api/events" }, (res) => {
+    res.setEncoding("utf8");
+    res.on("data", (chunk) => chunks.push(chunk));
+  });
+  t.after(() => req.destroy());
+  await new Promise((resolve) => setTimeout(resolve, 60));
+
+  hub.broadcast([testAgent("a", 1), { op: "feed", id: "a", entry: { ts: 1, kind: "text", text: "hello" } }]);
+  hub.broadcast([testAgent("a", 9), testAgent("b")]);
+  await new Promise((resolve) => setTimeout(resolve, 180));
+
+  const frames = chunks.join("").split("event: ops\ndata: ").slice(1);
+  assert.equal(frames.length, 1, "both broadcasts share one frame");
+  const ops = JSON.parse(frames[0].split("\n\n")[0]);
+  assert.equal(ops.filter((o: any) => o.op === "agent").length, 2);
+  assert.equal(ops.find((o: any) => o.agent?.id === "a").agent.tokens, 9);
+  assert.equal(ops.find((o: any) => o.op === "feed").entry.text, "hello");
 });

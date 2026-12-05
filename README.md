@@ -62,6 +62,7 @@ has nothing to do takes a break in the lounge.
 | 🔎 **Search, filters & pins** | Search rooms and agents, filter by waiting/failed/busy, and pin a room so *Follow* stays on it. |
 | 🛠 **Session actions** | Rename a session inline or delete it behind a two-click confirmation. |
 | 👁 **Read-only viewer token** | Share a wall display or phone view that can see everything but cannot approve, stop or send. |
+| 🌐 **English & Spanish** | Set `locale` (or `?lang=es`) for the whole UI; canvas art stays as set dressing. |
 | 🔎 **Needs attention** | One queue across all rooms: approvals and questions, unresolved failures and agents with no activity for 10 minutes. |
 | 🧵 **Threads & timeline** | Who delegated to whom, plus working / waiting / retrying / idle / failed intervals with work and wait totals. |
 | 🏢 **Building** | One floor per project folder, one office per session, an elevator in between. |
@@ -106,9 +107,9 @@ Version `0.3.0` focuses on opencode **2.4.x** (the V2 plugin host), whose event 
   send the first order.
 - **Tests.** `npm test` now covers the V2 question/permission shapes, agent prompts and routing, the hardened JSON
   endpoints, the team snapshot, both composer paths, the conversation cache/API, notifications, agent styles,
-  the order queue, batch approvals, the control log, the rate limit, viewer roles, usage, filters and session
-  actions: **92 unit tests**, plus **5 Playwright E2E** checks (approvals, queue, conversations, viewer, mobile,
-  visual baseline).
+  the order queue, batch approvals, the control log, the rate limit, viewer roles, usage, filters, session
+  actions and i18n: **97 unit tests**, plus **6 Playwright E2E** checks (approvals, queue, conversations, viewer, mobile,
+  Spanish UI and a visual baseline).
 - **Full conversations.** The agent panel shows every user prompt and the complete replies under
   *Conversation* (`GET /api/transcript`), with the final answer marked. The live snapshot stays small and the store
   keeps up to 200 messages / 120k characters per agent. V2 user prompts are taken from `session.inbox.enqueued`
@@ -278,6 +279,7 @@ Settings are read in this order (first one wins):
 | `debug` | `PIXEL_OFFICE_DEBUG` | `false` | write event samples to `pixel-office-events.jsonl` for diagnosis (see [Troubleshooting](#-troubleshooting)) |
 | `viewerToken` | `PIXEL_OFFICE_VIEWER_TOKEN` | – | read-only token (requires `token`); viewers can read but every control is rejected |
 | `budget` | `PIXEL_OFFICE_BUDGET` | – | optional USD budget; the usage panel only warns, it never stops an agent |
+| `locale` | `PIXEL_OFFICE_LOCALE` | `en` | UI language: `en` or `es` (or append `?lang=es` to the URL) |
 | `agents` | – | – | per-agent desk and look: `{ "zone": "workbench", "label": "Backend", "shirt": "#68a063", "acc": "hardhat", "accColor": "#fcc419" }` |
 
 ```json
@@ -567,6 +569,16 @@ of prompts and commands – so this is off by default, the file is readable by y
 - **Queued prompts** are listed but cannot be cancelled from the panel: the plugin host exposes no cancel API.
 - **Early history:** sessions that ran before the plugin loaded show up, but their past activity is unknown.
 - **Not on npm yet** – use the install scripts or the file from the releases page.
+
+## ⚡ Performance
+
+- **SSE batching:** ops are queued for 50 ms and replaceable ops (agent, room, history, team) are coalesced, so a
+  burst of streaming updates becomes one frame instead of dozens. Feed and delegate ops are always kept in order.
+- **Backpressure:** a client with more than 512 KB buffered is skipped until it drains, then receives a fresh
+  snapshot instead of a growing backlog.
+- **Size budget:** the built plugin must stay under 1.5 MB raw / 400 KB gzip (`test/size.test.ts`); the current
+  build is well below both.
+- **Deterministic canvas:** `?still=1` freezes time and walking for screenshot tests.
 
 ## 🛠 Development
 

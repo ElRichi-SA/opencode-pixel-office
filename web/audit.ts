@@ -2,6 +2,7 @@
 
 import type { AuditEntry } from "../src/types.ts";
 import { swap } from "./dom.ts";
+import { localeTag, t, type MessageKey } from "./i18n.ts";
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -10,12 +11,12 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
   return node;
 }
 
-const LABEL: Record<string, string> = {
-  permission: "approval",
-  interrupt: "stop",
-  prompt: "order",
-  question: "answer",
-  "rate-limit": "rate limit",
+const LABEL: Record<string, MessageKey> = {
+  permission: "auditApproval",
+  interrupt: "auditStop",
+  prompt: "auditOrder",
+  question: "auditAnswer",
+  "rate-limit": "auditRateLimit",
 };
 
 export class Audit {
@@ -48,17 +49,17 @@ export class Audit {
     const rows = entries.map((entry) => {
       const row = el("div", "audit-row " + (entry.ok ? "ok" : "bad"));
       const head = el("div", "audit-head");
-      const time = new Date(entry.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      const time = new Date(entry.at).toLocaleTimeString(localeTag(), { hour: "2-digit", minute: "2-digit", second: "2-digit" });
       head.append(
         el("span", "audit-time", time),
-        el("strong", "", LABEL[entry.action] ?? entry.action),
+        el("strong", "", LABEL[entry.action] ? t(LABEL[entry.action]) : entry.action),
         el("span", "audit-target", entry.sessionID ? "…" + entry.sessionID.slice(-6) : "—"),
       );
-      const detail = el("div", "audit-detail", entry.error ?? ([entry.decision, entry.detail].filter(Boolean).join(" · ") || "ok"));
+      const detail = el("div", "audit-detail", entry.error ?? ([entry.decision, entry.detail].filter(Boolean).join(" · ") || t("ok")));
       row.append(head, detail);
       row.title = `${entry.ip ?? "?"} · ${entry.requestID ?? ""}`;
       return row;
     });
-    swap(this.list, rows.length ? rows : [el("div", "muted", "No controls yet.")]);
+    swap(this.list, rows.length ? rows : [el("div", "muted", t("noControls"))]);
   }
 }

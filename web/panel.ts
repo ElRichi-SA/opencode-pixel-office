@@ -1,7 +1,8 @@
 // DOM side panel + room tabs. Everything goes through textContent (no innerHTML with data).
 
 import type { Agent, Ask, ControlRequest, FeedEntry, Room } from "../src/types.ts";
-import { lookOf, roleOf, STATUS_COLOR, STATUS_LABEL } from "./roles.ts";
+import { lookOf, roleOf, STATUS_COLOR } from "./roles.ts";
+import { localeTag, t, type MessageKey } from "./i18n.ts";
 import type { PersonInfo } from "./scene.ts";
 import { avatarURL, iconURL, toolIcon, type IconName } from "./sprites.ts";
 import type { ClientState } from "./state.ts";
@@ -97,8 +98,23 @@ function feedIcon(f: FeedEntry): IconName {
   }
 }
 
-function pill(key: string, text = STATUS_LABEL[key]) {
-  const p = el("span", "pill " + key, text);
+const OUTCOME_KEY: Record<string, MessageKey> = {
+  completed: "outcomeCompleted",
+  failed: "outcomeFailed",
+  interrupted: "outcomeInterrupted",
+};
+
+const PILL_KEY: Record<string, MessageKey> = {
+  busy: "stateWorking",
+  idle: "stateIdle",
+  retry: "stateRetrying",
+  error: "stateError",
+  done: "stateDone",
+  waiting: "stateWaiting",
+};
+
+function pill(key: string, text?: string) {
+  const p = el("span", "pill " + key, text ?? t(PILL_KEY[key] ?? "stateIdle"));
   p.style.setProperty("--c", STATUS_COLOR[key] ?? "#868e96");
   return p;
 }
@@ -216,7 +232,7 @@ export class Panel {
       b.onclick = () => this.cb.selectRoom(r.id);
       return b;
     });
-    swap(this.tabs, nodes.length ? nodes : [el("span", "muted", "no sessions")]);
+    swap(this.tabs, nodes.length ? nodes : [el("span", "muted", t("noSessions"))]);
   }
 
   private renderList(roomId: string | undefined, selected?: string) {
@@ -236,14 +252,15 @@ export class Panel {
     walk(undefined, 0);
     const head = el("div", "list-head");
     const busy = agents.filter((a) => a.status === "busy" || a.status === "retry").length;
-    head.append(el("span", "", "Assignments"), el("span", "muted-inline", `${busy} active · ${agents.length} total`));
+    head.append(el("span", "", t("assignments")), el("span", "muted-inline", t("activeTotal", { busy, total: agents.length })));
     const pending = agents.filter((a) => a.waiting && a.ask?.kind === "permission" && a.ask.id);
     const nodes: HTMLElement[] = [head];
     if (pending.length && this.cb.caps().control) {
       const armed = this.armedAll > Date.now();
       const batch = el("div", "batch");
-      const b = el("button", "btn ok2", armed ? `Approve ${pending.length} request${pending.length === 1 ? "" : "s"}?` : `Approve all (${pending.length})`);
-      b.title = "Answer every pending permission in this room with Allow once";
+      const confirm = pending.length === 1 ? t("approveAllConfirmOne") : t("approveAllConfirmMany", { n: pending.length });
+      const b = el("button", "btn ok2", armed ? confirm : t("approveAll", { n: pending.length }));
+      b.title = t("approveAllTitle");
       b.onclick = () => {
         if (!armed) {
           this.armedAll = Date.now() + 3000;
@@ -252,19 +269,19 @@ export class Panel {
         }
         this.armedAll = 0;
         for (const a of pending) {
-          this.run(a.id, { action: "permission", sessionID: a.id, requestID: a.ask!.id!, decision: "once" }, "approved");
+          this.run(a.id, { action: "permission", sessionID: a.id, requestID: a.ask!.id!, decision: "once" }, t("approved"));
         }
       };
       batch.append(b);
       nodes.push(batch);
     }
     const filtering = !!this.cb.search().trim() || this.cb.filter() !== "all";
-    nodes.push(...(rows.length ? rows : [el("div", "muted", filtering ? "No matching assignments." : "No assignments right now.")]));
+    nodes.push(...(rows.length ? rows : [el("div", "muted", t(filtering ? "noMatches" : "noAssignments"))]));
 
     const off = this.cb.roster().filter((p) => !p.agentId);
     if (off.length) {
       const h2 = el("div", "list-head");
-      h2.append(el("span", "", "On a break"), el("span", "muted-inline", String(off.length)));
+      h2.append(el("span", "", t("onBreak")), el("span", "muted-inline", String(off.length)));
       nodes.push(h2);
       const grid = el("div", "breakroom");
       for (const p of off) {
@@ -281,19 +298,19 @@ export class Panel {
 
     // configured agents that have no session yet: the whole team is visible from the start
     const live = new Set([...this.state.agents.values()].map((a) => a.name));
-    const idle = this.state.team.filter((t) => !live.has(t.name));
+    const idle = this.state.team.filter((member) => !live.has(member.name));
     if (idle.length) {
       const h2 = el("div", "list-head");
-      h2.append(el("span", "", "Team"), el("span", "muted-inline", `${idle.length} ready`));
+      h2.append(el("span", "", t("team")), el("span", "muted-inline", t("ready", { n: idle.length })));
       nodes.push(h2);
       const grid = el("div", "breakroom");
-      for (const t of idle) {
-        const key = "t:" + t.name;
+      for (const member of idle) {
+        const key = "t:" + member.name;
         const b = el("button", "chip" + (key === selected ? " sel" : ""));
         b.dataset.id = key;
         if (key === selected) b.setAttribute("aria-current", "true");
-        b.title = t.description ?? t.name;
-        b.append(img(avatarURL(lookOf(t.name, t.name)), "avatar sm", t.name), el("span", "", t.name));
+        b.title = member.description ?? member.name;
+        b.append(img(avatarURL(lookOf(member.name, member.name)), "avatar sm", member.name), el("span", "", member.name));
         b.onclick = () => this.cb.select(key === selected ? undefined : key);
         grid.append(b);
       }
@@ -316,10 +333,10 @@ export class Panel {
     main.append(top);
     const live = a.tool && (a.tool.state === "running" || a.tool.state === "pending");
     const sub = el("span", "sub");
-    if (a.waiting) sub.append(img(iconURL("question"), "ico"), document.createTextNode(a.ask?.title ?? "waiting for approval / an answer"));
+    if (a.waiting) sub.append(img(iconURL("question"), "ico"), document.createTextNode(a.ask?.title ?? t("waitingFor")));
     else if (live) sub.append(img(iconURL(toolIcon(a.tool!.name)), "ico"), document.createTextNode(`${a.tool!.name} · ${a.tool!.title}`));
     else if (a.snippet && a.status === "busy") sub.append(img(iconURL(a.snippet.kind === "think" ? "think" : "speech"), "ico"), document.createTextNode(a.snippet.text));
-    else sub.append(document.createTextNode(`${fmtTokens(a.tokens)} tokens${a.edits ? ` · ${a.edits} edits` : ""}`));
+    else sub.append(document.createTextNode(`${fmtTokens(a.tokens)} ${t("tokensInline")}${a.edits ? ` · ${t("edits", { n: a.edits })}` : ""}`));
     main.append(sub);
     r.append(main);
     r.onclick = () => this.cb.select(selected ? undefined : a.id);
@@ -333,27 +350,27 @@ export class Panel {
     head.append(img(avatarURL(p.look), "avatar big", p.name));
     const names = el("div", "d-names");
     const line = el("div", "d-line");
-    line.append(el("strong", "", p.name), pill("idle", p.temp ? "temp" : "team"));
+    line.append(el("strong", "", p.name), pill("idle", t(p.temp ? "tempPill" : "teamPill")));
     names.append(line, el("span", "role", roleLabel(p.team)));
     head.append(names);
     const now = el("div", "current completed");
-    now.append(img(iconURL("zzz"), "ico"), el("strong", "", "Now"), el("span", "", p.status));
+    now.append(img(iconURL("zzz"), "ico"), el("strong", "", t("nowLabel")), el("span", "", p.status));
     const stats = el("div", "stats");
     const s1 = el("div", "stat");
-    s1.append(el("span", "k", "Done"), el("span", "v", `${p.done} assignments`));
+    s1.append(el("span", "k", t("doneLabel")), el("span", "v", t("assignmentsCount", { n: p.done })));
     const s2 = el("div", "stat");
-    s2.append(el("span", "k", "Team"), el("span", "v", p.team));
+    s2.append(el("span", "k", t("team")), el("span", "v", p.team));
     stats.append(s1, s2);
     const secs = sections(this.detail, 5);
-    swap(secs[0], [head, now, stats, el("div", "muted hint-p", "Gets the next matching assignment from the boss.")]);
+    swap(secs[0], [head, now, stats, el("div", "muted hint-p", t("getsNext"))]);
     for (const sec of secs.slice(1)) swap(sec, []);
   }
 
   private renderTeam(name: string) {
     const secs = sections(this.detail, 5);
-    const t = this.state.team.find((x) => x.name === name);
-    if (!t) {
-      swap(secs[0], [el("div", "hint", "That agent is no longer configured.")]);
+    const member = this.state.team.find((x) => x.name === name);
+    if (!member) {
+      swap(secs[0], [el("div", "hint", t("agentGone"))]);
       for (const sec of secs.slice(1)) swap(sec, []);
       return;
     }
@@ -361,12 +378,12 @@ export class Panel {
     head.append(img(avatarURL(lookOf(name, name)), "avatar big", name));
     const names = el("div", "d-names");
     const line = el("div", "d-line");
-    line.append(el("strong", "", name), pill("idle", "ready"));
-    names.append(line, el("span", "role", `${roleLabel(name)} · ${t.mode ?? "agent"}`));
+    line.append(el("strong", "", name), pill("idle", t("stateReady")));
+    names.append(line, el("span", "role", `${roleLabel(name)} · ${member.mode ?? "agent"}`));
     head.append(names);
     const parts: HTMLElement[] = [head];
-    if (t.description) parts.push(el("div", "muted-inline", t.description));
-    parts.push(el("div", "muted", "No session yet. Send an order to start one."));
+    if (member.description) parts.push(el("div", "muted-inline", member.description));
+    parts.push(el("div", "muted", t("noSession")));
     const composer = this.composer({ agent: name });
     if (composer) parts.push(composer);
     else parts.push(el("div", "muted-inline", `Controls off: ${this.cb.caps().reason ?? "not available"}`));
@@ -383,11 +400,11 @@ export class Panel {
     wrap.dataset.agent = target.agent ?? "";
     const ta = el("textarea", "order");
     ta.rows = 2;
-    ta.placeholder = target.agent ? `Order ${target.agent}…` : "Send a follow-up…";
-    ta.setAttribute("aria-label", target.agent ? `Order for ${target.agent}` : "Follow-up message");
+    ta.placeholder = target.agent ? t("orderFor", { name: target.agent }) : t("sendFollowup");
+    ta.setAttribute("aria-label", target.agent ? t("orderFor", { name: target.agent }) : t("followupAria"));
     ta.value = this.drafts.get(key) ?? "";
     ta.oninput = () => this.drafts.set(key, ta.value);
-    const send = el("button", "btn ok", "Send order");
+    const send = el("button", "btn ok", t("sendOrder"));
     send.setAttribute("type", "button");
     const submit = () => {
       const text = ta.value.trim();
@@ -404,7 +421,7 @@ export class Panel {
           ...(target.sessionID ? { sessionID: target.sessionID } : { agent: target.agent }),
           text,
         },
-        "order sent",
+        t("orderSent"),
       );
     };
     ta.onkeydown = (event) => {
@@ -417,9 +434,9 @@ export class Panel {
     const row = el("div", "ask-btns");
     row.append(send);
     if (opts.stopAndSend && target.sessionID) {
-      const stop = el("button", "btn no", "Stop & send");
+      const stop = el("button", "btn no", t("stopAndSend"));
       stop.setAttribute("type", "button");
-      stop.title = "Interrupt the current run, then send this order";
+      stop.title = t("stopAndSendTitle");
       stop.onclick = () => {
         const text = ta.value.trim();
         if (!text) {
@@ -427,7 +444,7 @@ export class Panel {
           return;
         }
         const sessionID = target.sessionID!;
-        this.actions.set(key, { text: "stopping…" });
+        this.actions.set(key, { text: t("stopping") });
         this.cb.touch?.();
         this.cb
           .control({ action: "interrupt", sessionID })
@@ -435,9 +452,9 @@ export class Panel {
           .then(() => this.cb.control({ action: "prompt", sessionID, text }))
           .then(() => {
             this.drafts.delete(key);
-            this.actions.set(key, { text: "stopped · order sent" });
+            this.actions.set(key, { text: t("stoppedSent") });
           })
-          .catch((err) => this.actions.set(key, { text: `Error: ${String(err).slice(0, 120)}`, error: true }))
+          .catch((err) => this.actions.set(key, { text: t("errorPrefix", { message: String(err).slice(0, 120) }), error: true }))
           .finally(() => this.cb.touch?.());
       };
       row.append(stop);
@@ -455,7 +472,7 @@ export class Panel {
   private renderDetail(a?: Agent) {
     if (!a) {
       const hint = el("div", "hint");
-      hint.append(img(iconURL("magnifier"), "ico"), document.createTextNode("Click a person, a desk or a row for details."));
+      hint.append(img(iconURL("magnifier"), "ico"), document.createTextNode(t("hint")));
       const secs = sections(this.detail, 5);
       swap(secs[0], [hint]);
       for (const sec of secs.slice(1)) swap(sec, []);
@@ -473,7 +490,7 @@ export class Panel {
     head.append(names);
     const [secHead, secAsk, secInfo, secTalk, secFeed] = sections(this.detail, 5);
     const headParts: HTMLElement[] = [head];
-    if (archived) headParts.push(el("div", "muted-inline", `Archived · ${a.outcome ?? "completed"} · read-only`));
+    if (archived) headParts.push(el("div", "muted-inline", t("archived", { outcome: t(OUTCOME_KEY[a.outcome ?? "completed"] ?? "outcomeCompleted") })));
     if (a.failure) headParts.push(el("div", "fb err", a.failure.message));
     if (a.title) headParts.push(el("div", "d-title", a.title));
     if (!archived && this.cb.caps().control) headParts.push(this.sessionActions(a));
@@ -497,16 +514,16 @@ export class Panel {
       s.append(el("span", "k", k), el("span", "v", v));
       stats.append(s);
     };
-    stat("Tokens", fmtTokens(a.tokens));
-    stat("Cost", a.cost ? "$" + a.cost.toFixed(4) : "–");
-    stat("Model", a.model ?? "–");
+    stat(t("tokens"), fmtTokens(a.tokens));
+    stat(t("cost"), a.cost ? "$" + a.cost.toFixed(4) : "–");
+    stat(t("model"), a.model ?? "–");
     if (history) {
       const totals = activityTotals(history.intervals, this.state.observedNow() - 2 * 60 * 60_000, this.state.observedNow());
-      stat("Working · retained", duration(totals.working));
-      stat("Waiting · retained", duration(totals.waiting));
+      stat(t("workingRetained"), duration(totals.working));
+      stat(t("waitingRetained"), duration(totals.waiting));
     }
     parts.push(stats);
-    if (history) parts.push(el("div", "muted-inline", `${history.truncated ? "Earlier history truncated. " : ""}Observed since ${new Date(history.firstObservedAt).toLocaleTimeString()}. Earlier activity unavailable.`));
+    if (history) parts.push(el("div", "muted-inline", `${history.truncated ? t("historyTruncatedItems") : ""}${t("observedSince", { time: new Date(history.firstObservedAt).toLocaleTimeString(localeTag(), { hour: "2-digit", minute: "2-digit" }) })}`));
 
     if (a.tool) {
       const cur = el("div", "current " + a.tool.state);
@@ -516,7 +533,7 @@ export class Panel {
 
     if (a.files.length) {
       const box = el("div", "files");
-      box.append(el("h4", "", `Paper stack · ${a.edits} edits`));
+      box.append(el("h4", "", t("paperStack", { n: a.edits })));
       for (const f of [...a.files].reverse()) {
         const row = el("div", "file");
         const parts2 = f.split(/[\\/]/);
@@ -530,16 +547,16 @@ export class Panel {
     if (a.todos.length) {
       const done = a.todos.filter((t) => t.status === "completed").length;
       const box = el("div", "todos");
-      box.append(el("h4", "", `Todos ${done}/${a.todos.length}`));
+      box.append(el("h4", "", t("todosLabel", { done, total: a.todos.length })));
       const bar = el("div", "bar");
       const fill = el("span");
       fill.style.width = `${Math.round((100 * done) / a.todos.length)}%`;
       bar.append(fill);
       box.append(bar);
-      for (const t of a.todos) {
-        const mark = t.status === "completed" ? "✔" : t.status === "in_progress" ? "▶" : t.status === "cancelled" ? "✕" : "·";
-        const row = el("div", "todo " + t.status);
-        row.append(el("span", "mark", mark), el("span", "", t.content));
+      for (const todo of a.todos) {
+        const mark = todo.status === "completed" ? "✔" : todo.status === "in_progress" ? "▶" : todo.status === "cancelled" ? "✕" : "·";
+        const row = el("div", "todo " + todo.status);
+        row.append(el("span", "mark", mark), el("span", "", todo.content));
         box.append(row);
       }
       parts.push(box);
@@ -549,13 +566,13 @@ export class Panel {
 
     const feed = this.state.feeds.get(a.id) ?? history?.agent.feed ?? [];
     const fb = el("div", "feed");
-    fb.append(el("h4", "", "Activity"));
+    fb.append(el("h4", "", t("activity")));
     for (const f of feed.slice(-120).reverse()) {
       const row = el("div", "f " + f.kind);
       row.append(el("span", "t", fmtAge(this.state.age(f.ts))), img(iconURL(feedIcon(f)), "ico"), el("span", "x", f.text));
       fb.append(row);
     }
-    if (!feed.length) fb.append(el("div", "muted", "nothing yet"));
+    if (!feed.length) fb.append(el("div", "muted", t("nothingYet")));
     swap(secFeed, [fb]);
 
     // full conversation (lazily fetched, so the live snapshot stays small)
@@ -583,26 +600,26 @@ export class Panel {
   /** Full text of every message, not the 90-character snippet. */
   private conversation(a: Agent, view: TranscriptView | undefined): HTMLElement {
     const box = el("div", "talk");
-    const visible = (view?.entries ?? []).filter((t) => t.kind === "text");
+    const visible = (view?.entries ?? []).filter((entry) => entry.kind === "text");
     const head = el("div", "talk-head");
-    head.append(el("h4", "", "Conversation"), el("span", "muted-inline", visible.length ? `${visible.length} messages` : ""));
+    head.append(el("h4", "", t("conversation")), el("span", "muted-inline", visible.length ? t("messages", { n: visible.length }) : ""));
     box.append(head);
-    if (view?.truncated) box.append(el("div", "muted-inline", "Earlier messages were dropped to keep memory bounded."));
+    if (view?.truncated) box.append(el("div", "muted-inline", t("truncatedMessages")));
     if (!visible.length) {
-      box.append(el("div", "muted", view ? "No messages yet." : "Loading conversation…"));
+      box.append(el("div", "muted", t(view ? "noMessages" : "loadingConversation")));
       return box;
     }
-    const lastAnswer = visible.map((t) => t.role).lastIndexOf("assistant");
+    const lastAnswer = visible.map((entry) => entry.role).lastIndexOf("assistant");
     const list = el("div", "tx-list");
     list.setAttribute("tabindex", "0");
-    list.setAttribute("aria-label", "Conversation");
-    visible.forEach((t, i) => {
-      const row = el("div", "tx " + t.role + (t.done ? "" : " streaming") + (i === lastAnswer ? " final" : ""));
-      const who = el("span", "who", t.role === "user" ? "You" : this.cb.workerName(a.id) ?? a.name);
+    list.setAttribute("aria-label", t("conversation"));
+    visible.forEach((entry, i) => {
+      const row = el("div", "tx " + entry.role + (entry.done ? "" : " streaming") + (i === lastAnswer ? " final" : ""));
+      const who = el("span", "who", entry.role === "user" ? t("you") : this.cb.workerName(a.id) ?? a.name);
       const meta = el("div", "tx-meta");
-      meta.append(who, el("span", "when", new Date(t.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })));
-      if (i === lastAnswer) meta.append(el("span", "tag", t.done ? "final" : "streaming"));
-      row.append(meta, el("div", "tx-text", t.text));
+      meta.append(who, el("span", "when", new Date(entry.ts).toLocaleTimeString(localeTag(), { hour: "2-digit", minute: "2-digit" })));
+      if (i === lastAnswer) meta.append(el("span", "tag", t(entry.done ? "final" : "streaming")));
+      row.append(meta, el("div", "tx-text", entry.text));
       list.append(row);
     });
     box.append(list);
@@ -614,9 +631,9 @@ export class Panel {
     if (this.renaming === a.id) {
       const input = el("input", "rename");
       input.value = this.renameDraft;
-      input.setAttribute("aria-label", "Session title");
+      input.setAttribute("aria-label", t("sessionTitleAria"));
       input.oninput = () => (this.renameDraft = input.value);
-      const save = el("button", "btn ok", "Save");
+      const save = el("button", "btn ok", t("save"));
       save.setAttribute("type", "button");
       save.onclick = () => {
         const title = input.value.trim();
@@ -625,9 +642,9 @@ export class Panel {
           return;
         }
         this.renaming = undefined;
-        this.run(a.id, { action: "session", sessionID: a.id, op: "rename", title }, "renamed");
+        this.run(a.id, { action: "session", sessionID: a.id, op: "rename", title }, t("renamed"));
       };
-      const cancel = el("button", "btn", "Cancel");
+      const cancel = el("button", "btn", t("cancel"));
       cancel.setAttribute("type", "button");
       cancel.onclick = () => {
         this.renaming = undefined;
@@ -636,7 +653,7 @@ export class Panel {
       row.append(input, save, cancel);
       return row;
     }
-    const rename = el("button", "btn", "Rename");
+    const rename = el("button", "btn", t("rename"));
     rename.setAttribute("type", "button");
     rename.onclick = () => {
       this.renaming = a.id;
@@ -644,7 +661,7 @@ export class Panel {
       this.cb.touch?.();
     };
     const armed = (this.deleteArmed.get(a.id) ?? 0) > Date.now();
-    const remove = el("button", "btn no", armed ? "Really delete?" : "Delete");
+    const remove = el("button", "btn no", armed ? t("reallyDelete") : t("delete"));
     remove.setAttribute("type", "button");
     remove.onclick = () => {
       if (!armed) {
@@ -653,7 +670,7 @@ export class Panel {
         return;
       }
       this.deleteArmed.delete(a.id);
-      this.run(a.id, { action: "session", sessionID: a.id, op: "delete" }, "deleted");
+      this.run(a.id, { action: "session", sessionID: a.id, op: "delete" }, t("deleted"));
     };
     row.append(rename, remove);
     return row;
@@ -662,12 +679,12 @@ export class Panel {
   private queueBox(a: Agent): HTMLElement {
     const box = el("div", "queue");
     const head = el("div", "queue-head");
-    head.append(el("h4", "", "Queued orders"), el("span", "muted-inline", String(a.queue!.length)));
+    head.append(el("h4", "", t("queuedOrders")), el("span", "muted-inline", String(a.queue!.length)));
     box.append(head);
     for (const q of a.queue!) {
       const row = el("div", "q-row");
       const meta = el("div", "q-meta");
-      meta.append(el("span", "q-when", fmtAge(this.state.age(q.at))), el("span", "q-delivery", q.delivery ?? "queued"));
+      meta.append(el("span", "q-when", fmtAge(this.state.age(q.at))), el("span", "q-delivery", q.delivery ?? t("queued")));
       row.append(meta, el("div", "q-text", q.text));
       box.append(row);
     }
@@ -681,7 +698,7 @@ export class Panel {
     box.dataset.sessionId = a.id;
     box.dataset.requestId = ask.id ?? "";
     const h = el("div", "ask-head");
-    h.append(img(iconURL("question"), "ico"), el("strong", "", ask.kind === "permission" ? "Approval needed" : "Question"));
+    h.append(img(iconURL("question"), "ico"), el("strong", "", t(ask.kind === "permission" ? "approvalNeeded" : "question")));
     box.append(h, el("div", "ask-title", ask.title));
     if (ask.detail) box.append(el("code", "ask-detail", ask.detail));
     if (ask.options?.length) {
@@ -695,10 +712,10 @@ export class Panel {
       const btns = el("div", "ask-btns");
       const mk = (label: string, decision: "once" | "always" | "reject", cls: string) => {
         const b = el("button", "btn " + cls, label);
-        b.onclick = () => this.run(a.id, { action: "permission", sessionID: a.id, requestID: ask.id!, decision }, "reply sent");
+        b.onclick = () => this.run(a.id, { action: "permission", sessionID: a.id, requestID: ask.id!, decision }, t("replySent"));
         return b;
       };
-      btns.append(mk("Allow once", "once", "ok"), mk("Always allow", "always", "ok2"), mk("Reject", "reject", "no"));
+      btns.append(mk(t("allowOnce"), "once", "ok"), mk(t("alwaysAllow"), "always", "ok2"), mk(t("reject"), "reject", "no"));
       box.append(btns);
     } else if (ask.kind === "question") {
       if (caps.question && ask.id && ask.options?.length) {
@@ -716,17 +733,17 @@ export class Panel {
             btns.append(b);
           } else {
             const b = el("button", "btn ok", option);
-            b.onclick = () => this.run(a.id, { action: "question", sessionID: a.id, requestID: ask.id!, answers: [[option]] }, "answer sent");
+            b.onclick = () => this.run(a.id, { action: "question", sessionID: a.id, requestID: ask.id!, answers: [[option]] }, t("answerSent"));
             btns.append(b);
           }
         }
         if (ask.multiple) {
-          const send = el("button", "btn ok2", "Send answers");
-          send.onclick = () => this.run(a.id, { action: "question", sessionID: a.id, requestID: ask.id!, answers: [[...selected]] }, "answer sent");
+          const send = el("button", "btn ok2", t("sendAnswers"));
+          send.onclick = () => this.run(a.id, { action: "question", sessionID: a.id, requestID: ask.id!, answers: [[...selected]] }, t("answerSent"));
           btns.append(send);
         }
-        const reject = el("button", "btn no", "Reject");
-        reject.onclick = () => this.run(a.id, { action: "question", sessionID: a.id, requestID: ask.id!, decision: "reject" }, "rejected");
+        const reject = el("button", "btn no", t("reject"));
+        reject.onclick = () => this.run(a.id, { action: "question", sessionID: a.id, requestID: ask.id!, decision: "reject" }, t("rejected"));
         btns.append(reject);
         box.append(btns);
       } else {
@@ -734,20 +751,20 @@ export class Panel {
         const row = el("div", "ask-opts");
         for (const option of ask.options ?? []) {
           const b = el("button", "chip copy", option);
-          b.title = "Copy this answer";
+          b.title = t("copyThisAnswer");
           b.onclick = () => {
             void copyText(option).then((ok) => {
-              this.actions.set(a.id, { text: ok ? "answer copied" : "copy failed", error: !ok });
+              this.actions.set(a.id, { text: t(ok ? "answerCopied" : "copyFailed"), error: !ok });
               this.cb.touch?.();
             });
           };
           row.append(b);
         }
         if (row.children.length) box.append(row);
-        box.append(el("div", "muted-inline", "This opencode version has no question API. Copy an option and answer in the terminal."));
+        box.append(el("div", "muted-inline", t("noQuestionApi")));
       }
     } else if (!caps.control) {
-      box.append(el("div", "muted-inline", `Controls off: ${caps.reason ?? "not available"}`));
+      box.append(el("div", "muted-inline", t("controlsOff", { reason: caps.reason === "read-only viewer" ? t("readOnlyReason") : (caps.reason ?? t("notAvailable")) })));
     }
     if (feedback) {
       const note = el("div", feedback.error ? "fb err" : "fb", feedback.text);
@@ -763,14 +780,14 @@ export class Panel {
     const armed = (this.actions.get(a.id)?.armedStop ?? 0) > Date.now();
     const wrap = el("div", "ctl");
     wrap.dataset.sessionId = a.id;
-    const b = el("button", "btn no" + (armed ? " armed" : ""), armed ? "Really stop?" : "■ Stop");
+    const b = el("button", "btn no" + (armed ? " armed" : ""), armed ? t("reallyStop") : t("stop"));
     b.onclick = () => {
       if (!armed) {
         this.actions.set(a.id, { text: "", armedStop: Date.now() + 3000 });
         this.render(a.roomId, a.id);
         return;
       }
-      this.run(a.id, { action: "interrupt", sessionID: a.id }, "stop sent");
+      this.run(a.id, { action: "interrupt", sessionID: a.id }, t("stopSent"));
     };
     wrap.append(b);
     const fb = this.actions.get(a.id);
@@ -783,12 +800,12 @@ export class Panel {
   }
 
   private run(id: string, req: ControlRequest, okText: string) {
-    this.actions.set(id, { text: "sending…" });
+    this.actions.set(id, { text: t("sending") });
     this.cb.touch?.();
     this.cb
       .control(req)
       .then(() => this.actions.set(id, { text: okText }))
-      .catch((err) => this.actions.set(id, { text: `Error: ${String(err).slice(0, 120)}`, error: true }))
+      .catch((err) => this.actions.set(id, { text: t("errorPrefix", { message: String(err).slice(0, 120) }), error: true }))
       .finally(() => this.cb.touch?.());
   }
 }

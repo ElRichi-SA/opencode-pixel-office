@@ -262,44 +262,44 @@
   <body>
     <header>
       <h1>PIXEL <span>OFFICE</span></h1>
-      <nav id="rooms" aria-label="Sessions"></nav>
+      <nav id="rooms" aria-label="Sessions" data-i18n-aria="sessionsAria"></nav>
       <div class="opts">
-        <button id="attention-button" class="hbtn" aria-controls="attention">Needs attention <span id="attention-count" aria-live="polite">0</span></button>
+        <button id="attention-button" class="hbtn" aria-controls="attention"><span data-i18n="attention">Needs attention</span> <span id="attention-count" aria-live="polite">0</span></button>
         <button id="notify" class="hbtn" aria-pressed="false" title="Enable browser notifications">🔔 Alerts</button>
-        <button id="building" class="hbtn" title="Building overview">▤ Building</button>
-        <input id="search" class="hsearch" type="search" placeholder="Search" aria-label="Search agents or rooms" />
-        <select id="filter" class="hfilter" aria-label="Filter by status">
-          <option value="all">All states</option>
-          <option value="waiting">Waiting</option>
-          <option value="failed">Failed</option>
-          <option value="busy">Busy</option>
+        <button id="building" class="hbtn" data-i18n-title="building"><span data-i18n="building">▤ Building</span></button>
+        <input id="search" class="hsearch" type="search" placeholder="Search" aria-label="Search agents or rooms" data-i18n-placeholder="search" data-i18n-aria="searchAria" />
+        <select id="filter" class="hfilter" aria-label="Filter by status" data-i18n-aria="filterAria">
+          <option value="all" data-i18n="filterAll">All states</option>
+          <option value="waiting" data-i18n="filterWaiting">Waiting</option>
+          <option value="failed" data-i18n="filterFailed">Failed</option>
+          <option value="busy" data-i18n="filterBusy">Busy</option>
         </select>
-        <button id="pin" class="hbtn" aria-pressed="false" title="Keep this room selected while following">📌 Pin</button>
-        <label title="Threads from the boss to everyone working"><input type="checkbox" id="threads" /> Threads</label>
-        <label><input type="checkbox" id="timeline-toggle" /> Timeline</label>
-        <label><input type="checkbox" id="follow" /> Follow</label>
-        <label><input type="checkbox" id="show-all" /> All</label>
-        <span id="role" class="role-badge" hidden>read-only</span>
+        <button id="pin" class="hbtn" aria-pressed="false" title="Keep this room selected while following" data-i18n-title="pinTitle">📌 Pin</button>
+        <label title="Threads from the boss to everyone working" data-i18n-title="threadsTitle"><input type="checkbox" id="threads" /> <span data-i18n="threads">Threads</span></label>
+        <label><input type="checkbox" id="timeline-toggle" /> <span data-i18n="timelineToggle">Timeline</span></label>
+        <label><input type="checkbox" id="follow" /> <span data-i18n="follow">Follow</span></label>
+        <label><input type="checkbox" id="show-all" /> <span data-i18n="allLabel">All</span></label>
+        <span id="role" class="role-badge" hidden data-i18n="readOnly">read-only</span>
         <span id="conn" class="conn" title="connecting…"></span>
       </div>
     </header>
     <main>
       <div id="left">
-        <div id="stage"><canvas id="office" role="img" aria-label="Pixel office: agents at their desks"></canvas></div>
+        <div id="stage"><canvas id="office" role="img" aria-label="Pixel office: agents at their desks" data-i18n-aria="canvasAria"></canvas></div>
         <div id="timeline" aria-label="Timeline"></div>
       </div>
       <aside>
         <div id="connection-warning" role="status" hidden></div>
         <details id="attention">
-          <summary>Needs attention · all rooms</summary>
+          <summary><span data-i18n="needsAttentionSummary">Needs attention · all rooms</span></summary>
           <div id="attention-list"></div>
         </details>
         <details id="audit">
-          <summary>Control log <span id="audit-count">0</span></summary>
+          <summary><span data-i18n="controlLog">Control log</span> <span id="audit-count">0</span></summary>
           <div id="audit-list"></div>
         </details>
         <details id="usage">
-          <summary>Usage <span id="usage-total">—</span></summary>
+          <summary><span data-i18n="usage">Usage</span> <span id="usage-total">—</span></summary>
           <div id="usage-list"></div>
         </details>
         <div id="agents"></div>

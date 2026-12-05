@@ -5,6 +5,11 @@ import { avatarURL } from "./sprites.ts";
 import type { ClientState } from "./state.ts";
 import { ACTIVITY_COLOR, activityTotals, clipIntervals, duration, TIMELINE_WINDOWS } from "./activity.ts";
 import { swap } from "./dom.ts";
+import { localeTag, t, type MessageKey } from "./i18n.ts";
+
+const STATE_KEY: Record<string, MessageKey> = {
+  working: "stateWorking", waiting: "stateWaitingPlain", retrying: "stateRetrying", idle: "stateIdle", failed: "stateFailed",
+};
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -29,11 +34,11 @@ export class Timeline {
     this.nameOf = nameOf;
     this.onPick = onPick;
     const toolbar = el("div", "tl-toolbar");
-    const label = el("label", "", "Activity window ");
+    const label = el("label", "", `${t("activityWindow")} `);
     const select = el("select");
-    select.setAttribute("aria-label", "Activity window");
+    select.setAttribute("aria-label", t("activityWindow"));
     for (const minutes of TIMELINE_WINDOWS) {
-      const option = el("option", "", minutes === 120 ? "2 hours" : `${minutes} minutes`);
+      const option = el("option", "", minutes === 120 ? t("hours2") : t("minutes", { n: minutes }));
       option.value = String(minutes);
       select.append(option);
     }
@@ -45,7 +50,7 @@ export class Timeline {
     label.append(select);
     toolbar.append(label);
     for (const [state, color] of Object.entries(ACTIVITY_COLOR)) {
-      const item = el("span", "tl-key", state);
+      const item = el("span", "tl-key", t(STATE_KEY[state] ?? "stateIdle"));
       item.style.setProperty("--c", color);
       toolbar.append(item);
     }
@@ -66,7 +71,7 @@ export class Timeline {
     const axis = el("div", "tl-axis");
     const step = this.windowMinutes === 120 ? 30 * 60_000 : this.windowMinutes === 60 ? 15 * 60_000 : 5 * 60_000;
     for (let tick = Math.ceil(start / step) * step; tick <= now; tick += step) {
-      const m = el("span", "tl-tick", new Date(tick).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+      const m = el("span", "tl-tick", new Date(tick).toLocaleTimeString(localeTag(), { hour: "2-digit", minute: "2-digit" }));
       m.style.left = `${((tick - start) / span) * 100}%`;
       axis.append(m);
     }
@@ -83,23 +88,23 @@ export class Timeline {
       const totals = activityTotals(record.intervals, start, now);
       const caption = el("span", "tl-caption");
       caption.append(el("span", "", this.nameOf(a.id) ?? a.name),
-        el("span", "tl-totals", `${duration(totals.working)} work · ${duration(totals.waiting)} wait`));
+        el("span", "tl-totals", `${duration(totals.working)} ${t("work")} · ${duration(totals.waiting)} ${t("wait")}`));
       who.append(img, caption);
-      row.title = `${a.title || a.name}${record.archived ? " · archived (read-only)" : ""}${a.outcome ? ` · ${a.outcome}` : ""}${record.truncated ? " · earlier history truncated" : ""}`;
+      row.title = `${a.title || a.name}${record.archived ? ` · ${t("timelineArchived")}` : ""}${a.outcome ? ` · ${a.outcome}` : ""}${record.truncated ? ` · ${t("timelineTruncated")}` : ""}`;
       const lane = el("span", "tl-lane");
       for (const interval of clipIntervals(record.intervals, start, now)) {
         const bar = el("span", "tl-bar " + interval.state);
         bar.style.left = `${((interval.start - start) / span) * 100}%`;
         bar.style.width = `${((interval.end! - interval.start) / span) * 100}%`;
         bar.style.setProperty("--c", ACTIVITY_COLOR[interval.state]);
-        bar.title = `${interval.state} · ${duration(interval.end! - interval.start)} · ${new Date(interval.start).toLocaleTimeString()}–${new Date(interval.end!).toLocaleTimeString()}`;
+        bar.title = `${t(STATE_KEY[interval.state] ?? "stateIdle")} · ${duration(interval.end! - interval.start)} · ${new Date(interval.start).toLocaleTimeString(localeTag())}–${new Date(interval.end!).toLocaleTimeString(localeTag())}`;
         lane.append(bar);
       }
       row.append(who, lane);
       rows.push(row);
     }
-    if (items.length === 0) rows.push(el("div", "muted", "No activity in this room yet."));
-    rows.push(el("div", "tl-note", `${this.state.historyTruncated ? "Earlier history expired or truncated. " : ""}Observed activity only · up to 2 hours in memory${this.state.connected ? "" : " · disconnected, times paused"}`));
+    if (items.length === 0) rows.push(el("div", "muted", t("noActivityRoom")));
+    rows.push(el("div", "tl-note", `${this.state.historyTruncated ? t("historyTruncatedNote") : ""}${t("observedNote")}${this.state.connected ? "" : t("disconnectedNote")}`));
     swap(this.body, rows);
   }
 }

@@ -29,10 +29,10 @@ Estimates use S ≤ 2 days, M 3–5 days, L 5–10 days (one developer, includin
 | B4 | Session management (rename, archive, delete) | medium | S | low | partial |
 | B5 | Read-only viewer role / token scopes | medium | M | security | done |
 | B6 | Search, filters and pinned rooms | medium | S | low | done |
-| C1 | i18n (en/es) | medium | S | low | 0.5 |
+| C1 | i18n (en/es) | medium | S | low | done |
 | C2 | CI matrix + release automation + npm | high | M | low | done |
 | C3 | E2E and visual regression tests | high | M | low | done |
-| C4 | Performance budget and SSE backpressure | medium | M | low | 0.5 |
+| C4 | Performance budget and SSE backpressure | medium | M | low | done |
 | C5 | Optional metrics / uptime endpoint | low | S | low | 0.6 |
 | C6 | Themes and reduced-motion presets | low | S | low | 0.6 |
 
@@ -51,7 +51,8 @@ Estimates use S ≤ 2 days, M 3–5 days, L 5–10 days (one developer, includin
 > exposes no archive API yet. C2 (CI + releases) and C3 (E2E + visual baseline) are done.
 >
 > **Decision (2026-12-03):** the remaining A1 (upstream `question.reply`), A3 (project directory) and A6
-> (persistence) move to the **end** of the roadmap.
+> (persistence) move to the **end** of the roadmap. C1 (English/Spanish UI) and C4 (SSE batching, backpressure
+> and the size budget) are done.
 
 ### A1. Answer questions from the UI (partial: control + fallback shipped)
 
@@ -206,7 +207,7 @@ does not move away. Persist in `localStorage` only.
 
 ## Phase 3 — ship and maintain (0.5 → 1.0)
 
-### C1. i18n (medium, S)
+### C1. i18n (done)
 Extract UI strings into `web/i18n.ts` (en, es) with a `locale` config. Keep `textContent`-only rendering.
 
 ### C2. CI, releases and npm (done)
@@ -220,7 +221,7 @@ Extract UI strings into `web/i18n.ts` (en, es) with a `locale` config. Keep `tex
 Playwright against `npm run mock`: send an order, approve, stop, switch rooms, resize mobile. Screenshot
 the canvas at fixed times (deterministic seed) and diff with a small tolerance.
 
-### C4. Performance budget (medium, M)
+### C4. Performance budget (done)
 - Cap ops per SSE message, coalesce `agent` ops per tick, and drop unchanged fields.
 - Budget: < 2 % CPU idle, < 50 ms scripting per frame, < 1 MB JS gzip.
 - Add `trace`/CPU benchmarks in CI for the panel render path.
@@ -258,4 +259,4 @@ Seasonal/day-night skins, zoom levels, high-contrast theme; all procedural, no e
 2. **A1 fallback + upstream PR**, **A2** → A2 and the A1 fallback are done; the upstream PR remains.
 3. **B1 + B2** → queue, Stop & send, batch approvals, control log and rate limit are done; cancel/policies remain.
 4. **C2 + C3** → done: CI matrix, tag-driven release with checksum, Playwright E2E and a frozen-canvas baseline.
-5. **C1, C4–C6** as capacity allows, then **A1 upstream, A3 and A6 at the end** (deferred by decision).
+5. **C5–C6** as capacity allows (C1/C4 are done), then **A1 upstream, A3 and A6 at the end** (deferred by decision).

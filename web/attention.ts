@@ -1,6 +1,7 @@
 import { attentionItems, duration } from "./activity.ts";
 import { swap } from "./dom.ts";
 import type { ClientState } from "./state.ts";
+import { t, type MessageKey } from "./i18n.ts";
 
 export class Attention {
   private state: ClientState;
@@ -24,7 +25,7 @@ export class Attention {
     const items = attentionItems(this.state);
     this.count.textContent = String(items.length);
     this.warning.hidden = this.state.connected;
-    this.warning.textContent = "Disconnected — showing last received state. Inactivity checks paused.";
+    this.warning.textContent = t("disconnectedNotice");
     const rows = items.map((item) => {
       const a = item.record.agent;
       const row = document.createElement("button");
@@ -32,7 +33,8 @@ export class Attention {
       row.dataset.sessionId = a.id;
       row.onclick = () => this.pick(a.id);
       const title = document.createElement("strong");
-      title.textContent = `${item.kind === "inactive" ? "Inactive" : item.kind === "failure" ? "Failed" : item.kind === "question" ? "Question" : "Approval"} · ${this.name(a.id) ?? a.name}`;
+      const kind: MessageKey = item.kind === "inactive" ? "kindInactive" : item.kind === "failure" ? "kindFailed" : item.kind === "question" ? "kindQuestion" : "kindApproval";
+      title.textContent = `${t(kind)} · ${this.name(a.id) ?? a.name}`;
       const context = document.createElement("span");
       context.className = "attention-context";
       const room = this.state.rooms.get(a.roomId);
@@ -46,7 +48,7 @@ export class Attention {
     if (!rows.length) {
       const empty = document.createElement("div");
       empty.className = "muted";
-      empty.textContent = this.state.connected ? "Nothing needs attention." : "Waiting for connection…";
+      empty.textContent = t(this.state.connected ? "nothingNeedsAttention" : "waitingConnection");
       swap(this.list, [empty]);
     } else swap(this.list, rows);
   }

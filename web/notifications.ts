@@ -2,6 +2,7 @@
 // Delivery and the document title are injected so the logic is testable and degrades without DOM APIs.
 
 import type { Agent } from "../src/types.ts";
+import { t } from "./i18n.ts";
 
 export interface NoticeHooks {
   /** only deliver while the page is in the background; the badge always updates */
@@ -41,7 +42,7 @@ export class Notices {
     for (const a of agents) {
       const name = a.name || "agent";
       if (a.ask?.id) {
-        const kind = a.ask.kind === "question" ? "Question" : "Approval needed";
+        const kind = a.ask.kind === "question" ? t("notifQuestion") : t("notifApproval");
         ask.push({
           key: `ask:${a.id}:${a.ask.id}`,
           title: kind,
@@ -52,7 +53,7 @@ export class Notices {
       if (a.failure) {
         failures.push({
           key: `fail:${a.id}:${a.failure.at}`,
-          title: "Agent failed",
+          title: t("notifFailed"),
           body: `${name}: ${a.failure.message}`.slice(0, 280),
           tag: `fail:${a.id}:${a.failure.at}`,
         });
@@ -62,8 +63,8 @@ export class Notices {
       if (stuckNow) {
         stuck.push({
           key: `stuck:${a.id}:${a.lastActivityAt}`,
-          title: "Agent has no activity",
-          body: `${name} has not reported for ${Math.round(idleMs / 60_000)} min.`,
+          title: t("notifNoActivity"),
+          body: t("notifNoActivityBody", { name, min: Math.round(idleMs / 60_000) }),
           tag: `stuck:${a.id}:${a.lastActivityAt}`,
         });
       }

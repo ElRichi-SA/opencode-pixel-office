@@ -57,7 +57,7 @@ test("queue, Stop & send and full conversations without leaving the office", asy
 
   await page.locator("textarea.order").fill("Cambia de rumbo");
   await page.getByRole("button", { name: "Stop & send" }).click();
-  await expect(page.getByText("stopped · order sent")).toBeVisible();
+  await expect(page.locator(".composer .fb")).toHaveText("stopped · order sent");
   await expect(page.getByText("Respuesta a: Cambia de rumbo")).toBeVisible();
 
   await page.locator("button.agent", { hasText: "backend-dev" }).click();
@@ -68,4 +68,14 @@ test("queue, Stop & send and full conversations without leaving the office", asy
   await page.locator("textarea.order").fill("Nueva orden E2E");
   await page.locator("textarea.order").press("Enter");
   await expect(page.getByText("Respuesta a: Nueva orden E2E")).toBeVisible();
+});
+
+test("the Spanish UI can be forced with ?lang=es", async ({ page }) => {
+  await page.goto("/?token=ctl&lang=es");
+  await expect(page.getByText("Asignaciones")).toBeVisible();
+  await expect(page.getByPlaceholder("Buscar")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Requiere atención/ })).toBeVisible();
+  await page.locator("button.agent", { hasText: "jefe-oficina" }).click();
+  await expect(page.getByRole("button", { name: "Enviar orden" })).toBeVisible();
+  await expect(page.getByText("Órdenes en cola")).toBeVisible();
 });

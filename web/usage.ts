@@ -3,6 +3,7 @@
 import type { Agent } from "../src/types.ts";
 import type { ClientState } from "./state.ts";
 import { swap } from "./dom.ts";
+import { t } from "./i18n.ts";
 
 export interface UsageRow {
   id: string;
@@ -57,12 +58,12 @@ export class Usage {
     this.total.textContent = `${tokens(room.tokens)} · ${money(room.cost)}`;
     const parts: HTMLElement[] = [];
     const stats = el("div", "usage-stats");
-    stats.append(el("span", "", `This room: ${tokens(room.tokens)} tokens · ${money(room.cost)}`));
-    stats.append(el("span", "muted-inline", `All rooms: ${tokens(all.tokens)} tokens · ${money(all.cost)}`));
+    stats.append(el("span", "", t("thisRoom", { tokens: tokens(room.tokens), cost: money(room.cost) })));
+    stats.append(el("span", "muted-inline", t("allRooms", { tokens: tokens(all.tokens), cost: money(all.cost) })));
     parts.push(stats);
     if (state.budget) {
       const over = room.cost > state.budget;
-      parts.push(el("div", over ? "fb err" : "muted-inline", `Budget ${money(state.budget)} · ${over ? "exceeded" : "ok"}`));
+      parts.push(el("div", over ? "fb err" : "muted-inline", t("budget", { amount: money(state.budget), state: t(over ? "exceeded" : "budgetOk") })));
     }
     if (room.rows.length) {
       const table = el("div", "usage-table");
@@ -74,7 +75,7 @@ export class Usage {
       }
       parts.push(table);
     } else {
-      parts.push(el("div", "muted", "No usage observed in this room."));
+      parts.push(el("div", "muted", t("noUsage")));
     }
     swap(this.list, parts);
   }

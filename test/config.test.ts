@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadConfig } from "../src/config.ts";
 
-const defaults = { port: 4777, host: "127.0.0.1", token: undefined, allowedHosts: [], debug: false, agentStyles: {}, budget: undefined, viewerToken: undefined };
+const defaults = { port: 4777, host: "127.0.0.1", token: undefined, allowedHosts: [], debug: false, agentStyles: {}, budget: undefined, viewerToken: undefined, locale: "en" };
 
 test("config precedence: env > plugin options > pixel-office.json > defaults", () => {
   assert.deepEqual(loadConfig({}, {}, {}), defaults);
@@ -59,4 +59,11 @@ test("viewer tokens require a distinct control token, and budgets must be positi
   assert.equal(loadConfig({}, {}, { budget: 5 }).budget, 5);
   assert.equal(loadConfig({}, {}, { budget: -1 }).budget, undefined);
   assert.equal(loadConfig({}, {}, { budget: "abc" }).budget, undefined);
+});
+
+test("locale accepts en/es and falls back to en", () => {
+  assert.equal(loadConfig({}, {}, { locale: "es" }).locale, "es");
+  assert.equal(loadConfig({}, {}, { locale: "ES" }).locale, "es");
+  assert.equal(loadConfig({}, {}, { locale: "fr" }).locale, "en");
+  assert.equal(loadConfig({}, { PIXEL_OFFICE_LOCALE: "es" }, {}).locale, "es");
 });

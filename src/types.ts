@@ -173,6 +173,8 @@ export interface Snapshot {
   roles?: Record<string, AgentStyle>;
   /** optional USD budget for the warning shown in the usage panel */
   budget?: number;
+  /** UI language from the config */
+  locale?: string;
 }
 
 export type ControlRequest =

@@ -76,6 +76,7 @@ export class Instance {
       hub.setQuestionControl(this.questionControl);
       hub.setStyles(this.cfg.agentStyles ?? {});
       hub.setBudget(this.cfg.budget);
+      hub.setLocale(this.cfg.locale);
       const shown = this.cfg.host === "0.0.0.0" || this.cfg.host === "::" ? "<server-ip>" : this.cfg.host;
       this.log("info", `Pixel Office running: http://${shown}:${this.cfg.port}/${this.cfg.token ? "?token=…" : ""}`);
       if (!this.cfg.token && this.cfg.host !== "127.0.0.1" && this.cfg.host !== "localhost") {

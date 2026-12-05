@@ -17,6 +17,8 @@ export interface Config {
   agentStyles: Record<string, AgentStyle>;
   /** optional USD budget; the UI only warns, it never stops an agent */
   budget?: number;
+  /** UI language (en, es) */
+  locale: "en" | "es";
 }
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
@@ -97,5 +99,6 @@ export function loadConfig(
     debug: flag(env.PIXEL_OFFICE_DEBUG) ?? flag(opts.debug) ?? flag(file.debug) ?? false,
     agentStyles: agentStyles(opts.agents ?? file.agents),
     budget: Number.isFinite(budget) && budget > 0 ? budget : undefined,
+    locale: (str(env.PIXEL_OFFICE_LOCALE ?? opts.locale ?? file.locale) ?? "en").toLowerCase().startsWith("es") ? "es" : "en",
   };
 }
