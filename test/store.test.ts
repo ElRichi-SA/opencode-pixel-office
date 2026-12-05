@@ -216,3 +216,39 @@ test("inbox events maintain the queued orders shown for a session", () => {
   for (let i = 0; i < 25; i++) ev("session.inbox", { sessionID: "s", id: "n" + i, text: "x", state: "enqueued" });
   assert.equal(store.agent("s")?.queue?.length, 20, "bounded per agent");
 });
+
+test("activity export/import restores the timeline without prompts", () => {
+  const { store, ev, advance } = setup();
+  ev("session.created", { info: { id: "s", title: "Persisted task", directory: "/work/app" } });
+  ev("session.status", { sessionID: "s", status: { type: "busy" } });
+  advance(1000);
+  ev("session.idle", { sessionID: "s" });
+  const exported = store.exportActivity();
+  assert.equal(exported.length, 1);
+  assert.equal(exported[0].roomTitle, "Persisted task");
+  assert.ok(exported[0].intervals.every((i) => i.end !== undefined));
+  assert.equal(JSON.stringify(exported).includes("feed"), false);
+  assert.equal(JSON.stringify(exported).includes("text"), false);
+
+  const restored = new Store(() => 1_000_000 + 5000);
+  restored.importHistory(exported, 1_000_000 + 5000);
+  const snapshot = restored.snapshot();
+  assert.equal(snapshot.history.length, 1);
+  assert.equal(snapshot.history[0].agent.id, "s");
+  assert.equal(snapshot.history[0].agent.title, "Persisted task");
+  assert.equal(snapshot.rooms[0].directory, "/work/app");
+  assert.equal(snapshot.agents.length, 0, "restored history stays archived");
+});
+
+test("importing the same history twice does not duplicate intervals", () => {
+  const { store, ev, advance } = setup();
+  ev("session.created", { info: { id: "s", title: "One" } });
+  ev("session.status", { sessionID: "s", status: { type: "busy" } });
+  advance(1000);
+  ev("session.idle", { sessionID: "s" });
+  const exported = store.exportActivity();
+  const restored = new Store(() => 1_000_000 + 5000);
+  restored.importHistory(exported, 1_000_000 + 5000);
+  restored.importHistory(exported, 1_000_000 + 6000);
+  assert.equal(restored.snapshot().history[0].intervals.length, exported[0].intervals.length);
+});

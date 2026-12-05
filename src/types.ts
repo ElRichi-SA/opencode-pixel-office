@@ -161,6 +161,20 @@ export interface AgentStyle {
   accColor?: string;
 }
 
+export interface StoredActivity {
+  id: string;
+  name: string;
+  title?: string;
+  roomId: string;
+  roomTitle: string;
+  roomDirectory: string;
+  firstObservedAt: number;
+  intervals: ActivityInterval[];
+  outcome?: string;
+  archived: boolean;
+  updatedAt: number;
+}
+
 export interface Snapshot {
   rooms: Room[];
   agents: AgentView[];

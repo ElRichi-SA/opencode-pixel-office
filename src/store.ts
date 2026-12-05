@@ -1,7 +1,7 @@
 // Pure state reducer: opencode bus events in, UI diff ops out.
 // Must never throw — it runs inside opencode's event hook.
 
-import type { ActivityInterval, ActivityRecord, ActivityState, Agent, AgentStatus, Ask, FeedEntry, FeedKind, Op, Room, Snapshot, ToolState, Transcript, TranscriptEntry } from "./types.ts";
+import type { ActivityInterval, ActivityRecord, ActivityState, Agent, AgentStatus, Ask, FeedEntry, FeedKind, Op, Room, Snapshot, StoredActivity, ToolState, Transcript, TranscriptEntry } from "./types.ts";
 
 const FEED_MAX = 200;
 const SNAPSHOT_FEED = 60;
@@ -56,6 +56,20 @@ interface Entry {
   historyDirty: boolean;
   historyLastEmit: number;
   historyUrgent: boolean;
+}
+
+function mergeIntervals(current: ActivityInterval[], incoming: ActivityInterval[], now: number): ActivityInterval[] {
+  const byKey = new Map<string, ActivityInterval>();
+  for (const interval of [...current, ...incoming]) {
+    if (!Number.isFinite(interval.start) || !Number.isFinite(interval.end ?? Infinity)) continue;
+    if (interval.end === undefined) {
+      byKey.set(`open:${interval.state}:${interval.start}`, { ...interval });
+      continue;
+    }
+    if (interval.end <= interval.start || interval.end < now - HISTORY_TTL) continue;
+    byKey.set(`${interval.state}:${interval.start}:${interval.end}`, { state: interval.state, start: interval.start, end: interval.end });
+  }
+  return [...byKey.values()].sort((a, b) => a.start - b.start).slice(-MAX_CLOSED_INTERVALS);
 }
 
 const WRITE_TOOL = /^(edit|write|patch|apply_patch|multiedit|multi_edit|str_replace|create_file)$/i;
@@ -652,6 +666,101 @@ export class Store {
       e.txIndex = new Map(e.tx.map((t, i) => [t.id, i]));
     }
     e.agent.txRev = (e.agent.txRev ?? 0) + 1;
+  }
+
+  /** Closed activity intervals for persistence; never includes prompts, feeds or tool data. */
+  exportActivity(now = this.clock()): StoredActivity[] {
+    const cutoff = now - HISTORY_TTL;
+    const out: StoredActivity[] = [];
+    for (const e of this.entries.values()) {
+      const intervals = e.intervals
+        .filter((i) => i.end !== undefined && i.end > cutoff)
+        .map((i) => ({ state: i.state, start: i.start, end: i.end }));
+      if (!intervals.length) continue;
+      const room = this.rooms.get(e.agent.roomId);
+      out.push({
+        id: e.agent.id,
+        name: e.agent.name,
+        title: e.agent.title,
+        roomId: e.agent.roomId,
+        roomTitle: room?.title ?? "Session",
+        roomDirectory: room?.directory ?? "",
+        firstObservedAt: e.firstObservedAt,
+        intervals,
+        outcome: e.agent.outcome,
+        archived: e.archived,
+        updatedAt: e.agent.lastActivityAt,
+      });
+    }
+    return out;
+  }
+
+  /** Restores persisted activity for the timeline; live entries win and intervals are merged. */
+  importHistory(records: StoredActivity[], now = this.clock()) {
+    const cutoff = now - HISTORY_TTL;
+    for (const r of records) {
+      const intervals = r.intervals
+        .filter((i) => i.end !== undefined && i.end > i.start && i.end > cutoff)
+        .map((i) => ({ state: i.state, start: i.start, end: i.end }));
+      if (!intervals.length) continue;
+      if (!this.rooms.has(r.roomId)) {
+        this.rooms.set(r.roomId, {
+          id: r.roomId,
+          title: r.roomTitle || "Session",
+          directory: r.roomDirectory ?? "",
+          createdAt: r.firstObservedAt,
+          updatedAt: r.updatedAt,
+        });
+      }
+      let e = this.entries.get(r.id);
+      if (!e) {
+        const last = Math.max(...intervals.map((i) => i.end!));
+        e = {
+          agent: {
+            id: r.id,
+            roomId: r.roomId,
+            name: r.name || r.id,
+            title: r.title ?? "",
+            status: "done",
+            waiting: false,
+            files: [],
+            edits: 0,
+            todos: [],
+            tokens: 0,
+            cost: 0,
+            createdAt: r.firstObservedAt,
+            updatedAt: r.updatedAt,
+            doneAt: last,
+            lastActivityAt: r.updatedAt,
+            completedAt: last,
+            outcome: r.outcome === "failed" || r.outcome === "interrupted" ? r.outcome : "completed",
+          },
+          feed: [],
+          named: true,
+          dirty: false,
+          lastEmit: 0,
+          todoSummary: "",
+          msgs: new Map(),
+          seen: new Set(),
+          toolPaths: new Map(),
+          tx: [],
+          txIndex: new Map(),
+          txChars: 0,
+          txTruncated: false,
+          firstObservedAt: r.firstObservedAt,
+          intervals: [],
+          archived: true,
+          truncated: false,
+          historyDirty: true,
+          historyLastEmit: -Infinity,
+          historyUrgent: true,
+        };
+        this.entries.set(r.id, e);
+      } else {
+        e.firstObservedAt = Math.min(e.firstObservedAt, r.firstObservedAt);
+      }
+      e.intervals = mergeIntervals(e.intervals, intervals, now);
+    }
   }
 
   /** Full conversation for an agent/session, newest code reads it through /api/transcript. */

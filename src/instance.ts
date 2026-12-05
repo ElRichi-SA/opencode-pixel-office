@@ -2,6 +2,7 @@ import type { PluginInput } from "@opencode-ai/plugin";
 import type { Config } from "./config.ts";
 import { ControlRelay, Hub, INGEST_HEADER, type Controller, type Forwarder } from "./server.ts";
 import { Store, type BusEvent } from "./store.ts";
+import { loadHistory, saveHistory } from "./history.ts";
 import type { ControlRequest, TeamAgent } from "./types.ts";
 
 type Client = PluginInput["client"];
@@ -32,6 +33,8 @@ export class Instance {
   private retryDelay = 500;
   private ownershipVersion = 0;
   private sentVersion = -1;
+  private persist?: () => void;
+  private persistTimer?: ReturnType<typeof setInterval>;
 
   constructor(cfg: Config, log: Log, assets: { html: string; js: string }) {
     this.cfg = cfg;
@@ -51,7 +54,15 @@ export class Instance {
   async start(): Promise<void> {
     if (this.closed || this.hub) return;
     this.lastListenTry = Date.now();
-    const hub = new Hub(new Store(), {
+    const store = new Store();
+    if (this.cfg.persistHistory) {
+      try {
+        store.importHistory(loadHistory());
+      } catch (err) {
+        this.log("warn", `Pixel Office: could not read saved history: ${String(err)}`);
+      }
+    }
+    const hub = new Hub(store, {
       ...this.cfg, ...this.assets,
       onForward: (owner, sessions) => {
         // A batch contains the sender's complete current ownership list.
@@ -77,6 +88,21 @@ export class Instance {
       hub.setStyles(this.cfg.agentStyles ?? {});
       hub.setBudget(this.cfg.budget);
       hub.setLocale(this.cfg.locale);
+      if (this.cfg.persistHistory) {
+        let warned = false;
+        this.persist = () => {
+          try {
+            saveHistory(store.exportActivity());
+          } catch (err) {
+            if (!warned) {
+              warned = true;
+              this.log("warn", `Pixel Office: could not save history: ${String(err)}`);
+            }
+          }
+        };
+        this.persistTimer = setInterval(this.persist, 30_000);
+        this.persistTimer.unref?.();
+      }
       const shown = this.cfg.host === "0.0.0.0" || this.cfg.host === "::" ? "<server-ip>" : this.cfg.host;
       this.log("info", `Pixel Office running: http://${shown}:${this.cfg.port}/${this.cfg.token ? "?token=…" : ""}`);
       if (!this.cfg.token && this.cfg.host !== "127.0.0.1" && this.cfg.host !== "localhost") {
@@ -191,6 +217,10 @@ export class Instance {
 
   async close() {
     this.closed = true;
+    if (this.persistTimer) clearInterval(this.persistTimer);
+    this.persistTimer = undefined;
+    this.persist?.();
+    this.persist = undefined;
     clearTimeout(this.flushTimer);
     this.flushTimer = undefined;
     this.request?.abort();

@@ -16,12 +16,17 @@ All notable changes to this project are documented here. The format follows
 - **High-contrast theme.** The 🎨 header toggle sets `data-theme="contrast"`, persists in `localStorage` and
   translates with the rest of the UI; canvas art keeps its palette.
 
+- **Persisted activity history (opt-out).** Closed activity intervals are mirrored to
+  `~/.local/share/opencode/pixel-office/history.jsonl` (mode 600, 7 days / 10 MB) and restored on start, so the
+  timeline survives restarts within the 2-hour window. Only names, room titles/folders, states and timestamps are
+  stored (titles can echo a prompt); prompts, commands and tool data never are. Disable with `persistHistory: false` / `PIXEL_OFFICE_PERSIST=0`.
+
 ### Changed
 
 - **SSE batching and backpressure.** Ops are flushed every 50 ms with replaceable ops coalesced per agent/room;
   clients more than 512 KB behind are skipped until they drain and then receive a full snapshot.
 - **Size budget.** The built plugin is checked against 1.5 MB raw / 400 KB gzip in the unit suite.
-- The test suite now covers 99 unit cases and 7 Playwright E2E checks (including the Spanish UI and high contrast).
+- The test suite now covers 104 unit cases and 7 Playwright E2E checks (including the Spanish UI and high contrast).
 
 ## [0.3.0] – 2026-12-03
 

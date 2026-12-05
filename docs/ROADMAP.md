@@ -18,10 +18,10 @@ Estimates use S ≤ 2 days, M 3–5 days, L 5–10 days (one developer, includin
 |----|------|-------|--------|------|--------|
 | A1 | Answer questions from the UI | very high | M | API dependency | partial |
 | A2 | Custom agents at real desks (roles config) | high | M | low | done |
-| A3 | New session in a chosen project/directory | high | M | host limitation | later |
+| A3 | New session in a chosen project/directory | high | M | host limitation | blocked |
 | A4 | Notifications (browser + title badge + sound) | high | S | low | done |
 | A5 | Mobile + accessibility pass | high | M | low | done |
-| A6 | Persist history across restarts | medium | M | privacy | later |
+| A6 | Persist history across restarts | medium | M | privacy | done |
 | A7 | Markdown rendering and copy buttons in the conversation | medium | S | low | later |
 | B1 | Order queue and steering (inbox) | high | M | medium | partial |
 | B2 | Approval policies and audit log | high | M | security | partial |
@@ -51,7 +51,7 @@ Estimates use S ≤ 2 days, M 3–5 days, L 5–10 days (one developer, includin
 > exposes no archive API yet. C2 (CI + releases) and C3 (E2E + visual baseline) are done.
 >
 > **Decision (2026-12-03):** the remaining A1 (upstream `question.reply`), A3 (project directory) and A6
-> (persistence) move to the **end** of the roadmap. C1 (English/Spanish UI) and C4 (SSE batching, backpressure
+> (persistence) move to the **end** of the roadmap. A6 is now done: activity history is persisted (opt-out). C1 (English/Spanish UI) and C4 (SSE batching, backpressure
 > and the size budget), C5 (metrics) and part of C6 (high-contrast theme) are done.
 
 ### A1. Answer questions from the UI (partial: control + fallback shipped)
@@ -99,7 +99,12 @@ Today only the nine named staff have desks; unknown agents (e.g. `jefe-oficina`,
   panel. No config → current behaviour.
 - Tests: mapping precedence, unknown zone rejection, seat binding.
 
-### A3. New session in a chosen project (high, M, host limitation)
+### A3. New session in a chosen project (blocked by the host)
+
+**Probe result (2026-12-05):** `ctx.session.move({ sessionID, directory })` accepts the argument but does not change
+the session location for existing directories; a missing directory returns `Session.DestinationNotFoundError`.
+`path`/`location` are rejected by the schema. Cross-project session creation is therefore not viable without an
+upstream API; the UI continues to state that new sessions use the host's directory.
 
 `ctx.session.create({ agent, title, directory })` accepts but **ignores** `directory` in 2.4.x; sessions
 land in the host's location. Options, in order:
@@ -135,7 +140,7 @@ Acceptance: notifications fire once per event, can be disabled, and survive reco
 - Mobile: bottom-sheet detail panel, larger tap targets, safe-area insets, avoid 100vh jumps.
 - Test with the existing accessibility skill and add snapshot tests for the DOM list.
 
-### A6. Persist history across restarts (medium, M)
+### A6. Persist history across restarts (done)
 
 History is in memory and disappears on restart (documented limitation).
 
@@ -250,7 +255,7 @@ Seasonal/day-night skins, zoom levels, high-contrast theme; all procedural, no e
 | opencode changes V2 event names again | approvals/questions break | Adapter isolates mapping in `src/v2.ts`; keep a debug sample mode and tests with recorded payloads |
 | No `question.reply` in the plugin host | questions stay terminal-only | Upstream PR + copy-answer fallback |
 | `session.create` ignores directory | orders land in the wrong project | HTTP API path when available; explicit UI warning |
-| History persistence contains sensitive text | privacy | store only names/states/timestamps; opt-out; mode 600 |
+| History persistence contains sensitive text | privacy | store only agent/room metadata (titles may echo prompts); opt-out; mode 600 |
 | Fork drift from upstream | merge pain | small, isolated commits; CI; scheduled upstream PR |
 
 ## Suggested order of work
@@ -259,4 +264,5 @@ Seasonal/day-night skins, zoom levels, high-contrast theme; all procedural, no e
 2. **A1 fallback + upstream PR**, **A2** → A2 and the A1 fallback are done; the upstream PR remains.
 3. **B1 + B2** → queue, Stop & send, batch approvals, control log and rate limit are done; cancel/policies remain.
 4. **C2 + C3** → done: CI matrix, tag-driven release with checksum, Playwright E2E and a frozen-canvas baseline.
-5. **C6 remainder** (zoom/seasonal skins) as capacity allows, then **A1 upstream, A3 and A6 at the end** (deferred by decision).
+5. **C6 remainder** (zoom/seasonal skins) as capacity allows. **A6 is done**; **A3 is blocked** by the host's
+   `session.move`; only the **A1 upstream proposal** remains.

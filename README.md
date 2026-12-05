@@ -110,7 +110,7 @@ Version `0.3.0` focuses on opencode **2.4.x** (the V2 plugin host), whose event 
 - **Tests.** `npm test` now covers the V2 question/permission shapes, agent prompts and routing, the hardened JSON
   endpoints, the team snapshot, both composer paths, the conversation cache/API, notifications, agent styles,
   the order queue, batch approvals, the control log, the rate limit, viewer roles, usage, filters, session
-  actions, i18n and metrics: **99 unit tests**, plus **7 Playwright E2E** checks (approvals, queue, conversations,
+  actions, i18n, metrics and persisted history: **104 unit tests**, plus **7 Playwright E2E** checks (approvals, queue, conversations,
   viewer, mobile, high contrast, Spanish UI and a visual baseline).
 - **Full conversations.** The agent panel shows every user prompt and the complete replies under
   *Conversation* (`GET /api/transcript`), with the final answer marked. The live snapshot stays small and the store
@@ -127,6 +127,10 @@ Version `0.3.0` focuses on opencode **2.4.x** (the V2 plugin host), whose event 
   a zone/desk, label, shirt and accessory; their sessions bind to those people instead of appearing as temps, and
   unused fictional staff step aside when a zone is full.
 
+- **Persisted activity history.** The timeline survives restarts: closed intervals (agent/room titles, folders,
+  states and timestamps only) are mirrored to a mode-600 file, capped at 7 days / 10 MB, and loaded on the next
+  start. Titles are chosen by opencode and can echo your prompt.
+  Disable it with `persistHistory: false`. Prompts, commands and tool data are never written.
 - **Usage, filters, pins and session actions.** Per-room/all-room token and cost totals with an
   optional budget warning; search, waiting/failed/busy filters and a pinned room for *Follow*; inline rename and
   two-click delete; plus a read-only `viewerToken` that can never control the office.
@@ -284,6 +288,7 @@ Settings are read in this order (first one wins):
 | `budget` | `PIXEL_OFFICE_BUDGET` | – | optional USD budget; the usage panel only warns, it never stops an agent |
 | `locale` | `PIXEL_OFFICE_LOCALE` | `en` | UI language: `en` or `es` (or append `?lang=es` to the URL) |
 | `metrics` | `PIXEL_OFFICE_METRICS` | `false` | expose Prometheus metrics at `/metrics` (same auth as the rest of the UI) |
+| `persistHistory` | `PIXEL_OFFICE_PERSIST` | `true` | keep activity history across restarts (metadata only); set `0`/`false` to disable |
 | `agents` | – | – | per-agent desk and look: `{ "zone": "workbench", "label": "Backend", "shirt": "#68a063", "acc": "hardhat", "accColor": "#fcc419" }` |
 
 ```json
@@ -348,9 +353,14 @@ The timeline shows what the server **observed**: history starts when a session i
 guessed. Finished agents leave the office after 60 seconds but stay in the timeline; click their row for read-only
 details.
 
-History is kept **in memory only** – up to two hours, 1,000 finished sessions and 10,000 intervals, oldest first
-out (the UI marks truncated history). Reloading the page keeps it; restarting opencode or reloading the plugin
-clears it; deleting a session removes its record. Nothing is written to disk.
+History is kept **for two hours in memory** (up to 1,000 finished sessions and 10,000 intervals, oldest first out;
+the UI marks truncated history). It is also mirrored to
+`~/.local/share/opencode/pixel-office/history.jsonl` so a restart keeps the timeline within that window. Only agent
+names/titles, room titles/folders, states and timestamps are written – **never prompts, commands or tool data**.
+Session titles are assigned by opencode and can echo your prompt, so they appear as titles; disable persistence if
+that matters.
+The file is mode `600`, keeps up to 7 days / 10 MB, and persistence can be disabled with
+`"persistHistory": false` (or `PIXEL_OFFICE_PERSIST=0`). Conversations, queues and the control log stay in memory.
 
 ### Orders and the team
 
@@ -569,7 +579,8 @@ of prompts and commands – so this is off by default, the file is readable by y
 - **Questions** (an agent asking you to pick an option) can be answered from the panel when the opencode host
   exposes a question API. The current 2.4.x plugin API does not, so the panel shows copy buttons and the request
   stays in the terminal.
-- **History** lives in memory and is lost when opencode restarts or the plugin reloads.
+- **Activity history** survives restarts (metadata only, 2-hour timeline window); conversations, queues and the
+  control log are still in memory and are lost on restart.
 - **Queued prompts** are listed but cannot be cancelled from the panel: the plugin host exposes no cancel API.
 - **Early history:** sessions that ran before the plugin loaded show up, but their past activity is unknown.
 - **Not on npm yet** – use the install scripts or the file from the releases page.

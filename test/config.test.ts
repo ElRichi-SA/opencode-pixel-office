@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadConfig } from "../src/config.ts";
 
-const defaults = { port: 4777, host: "127.0.0.1", token: undefined, allowedHosts: [], debug: false, agentStyles: {}, budget: undefined, viewerToken: undefined, locale: "en", metrics: false };
+const defaults = { port: 4777, host: "127.0.0.1", token: undefined, allowedHosts: [], debug: false, agentStyles: {}, budget: undefined, viewerToken: undefined, locale: "en", metrics: false, persistHistory: true };
 
 test("config precedence: env > plugin options > pixel-office.json > defaults", () => {
   assert.deepEqual(loadConfig({}, {}, {}), defaults);
@@ -73,4 +73,10 @@ test("metrics are opt-in", () => {
   assert.equal(loadConfig({}, {}, { metrics: true }).metrics, true);
   assert.equal(loadConfig({}, { PIXEL_OFFICE_METRICS: "1" }, {}).metrics, true);
   assert.equal(loadConfig({ metrics: true }, { PIXEL_OFFICE_METRICS: "0" }, {}).metrics, false);
+});
+
+test("history persistence is on by default and can be disabled", () => {
+  assert.equal(loadConfig({}, {}, {}).persistHistory, true);
+  assert.equal(loadConfig({}, { PIXEL_OFFICE_PERSIST: "0" }, {}).persistHistory, false);
+  assert.equal(loadConfig({}, { PIXEL_OFFICE_PERSIST: "1" }, { persistHistory: false }).persistHistory, true);
 });
