@@ -349,3 +349,29 @@ test("SSE clients receive one coalesced frame per flush window", async (t) => {
   assert.equal(ops.find((o: any) => o.agent?.id === "a").agent.tokens, 9);
   assert.equal(ops.find((o: any) => o.op === "feed").entry.text, "hello");
 });
+
+test("metrics are opt-in and report gauges and control counters", async (t) => {
+  const store = new Store();
+  store.apply({ type: "session.created", properties: { info: { id: "s" } } });
+  store.apply({ type: "permission.asked", properties: { sessionID: "s", id: "p", permission: "bash" } });
+  const hub = new Hub(store, { port: 0, host: "127.0.0.1", html: "", js: "", metrics: true });
+  hub.setController(async () => {});
+  t.after(() => hub.close());
+  await hub.listen();
+
+  const res = await http(hub.port, "/metrics");
+  assert.equal(res.status, 200);
+  assert.match(res.headers["content-type"] ?? "", /text\/plain/);
+  assert.match(res.body, /pixel_office_agents 1/);
+  assert.match(res.body, /pixel_office_waiting 1/);
+  assert.match(res.body, /pixel_office_controls_total\{result="ok"\} 0/);
+
+  assert.equal((await control(hub.port, { action: "interrupt", sessionID: "s" })).status, 200);
+  const after = await http(hub.port, "/metrics");
+  assert.match(after.body, /pixel_office_controls_total\{result="ok"\} 1/);
+
+  const off = new Hub(new Store(), { port: 0, host: "127.0.0.1", html: "", js: "" });
+  t.after(() => off.close());
+  await off.listen();
+  assert.equal((await http(off.port, "/metrics")).status, 404);
+});

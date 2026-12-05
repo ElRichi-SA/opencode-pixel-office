@@ -33,8 +33,8 @@ Estimates use S ≤ 2 days, M 3–5 days, L 5–10 days (one developer, includin
 | C2 | CI matrix + release automation + npm | high | M | low | done |
 | C3 | E2E and visual regression tests | high | M | low | done |
 | C4 | Performance budget and SSE backpressure | medium | M | low | done |
-| C5 | Optional metrics / uptime endpoint | low | S | low | 0.6 |
-| C6 | Themes and reduced-motion presets | low | S | low | 0.6 |
+| C5 | Optional metrics / uptime endpoint | low | S | low | done |
+| C6 | Themes and reduced-motion presets | low | S | low | partial |
 
 ---
 
@@ -52,7 +52,7 @@ Estimates use S ≤ 2 days, M 3–5 days, L 5–10 days (one developer, includin
 >
 > **Decision (2026-12-03):** the remaining A1 (upstream `question.reply`), A3 (project directory) and A6
 > (persistence) move to the **end** of the roadmap. C1 (English/Spanish UI) and C4 (SSE batching, backpressure
-> and the size budget) are done.
+> and the size budget), C5 (metrics) and part of C6 (high-contrast theme) are done.
 
 ### A1. Answer questions from the UI (partial: control + fallback shipped)
 
@@ -226,11 +226,11 @@ the canvas at fixed times (deterministic seed) and diff with a small tolerance.
 - Budget: < 2 % CPU idle, < 50 ms scripting per frame, < 1 MB JS gzip.
 - Add `trace`/CPU benchmarks in CI for the panel render path.
 
-### C5. Optional metrics endpoint (low, S)
+### C5. Optional metrics endpoint (done)
 `GET /metrics` (opt-in, token required): connected clients, rooms, agents, pending approvals, SSE drops.
 No agent content.
 
-### C6. Themes (low, S)
+### C6. Themes (partial: high contrast done)
 Seasonal/day-night skins, zoom levels, high-contrast theme; all procedural, no external assets.
 
 ---
@@ -259,4 +259,4 @@ Seasonal/day-night skins, zoom levels, high-contrast theme; all procedural, no e
 2. **A1 fallback + upstream PR**, **A2** → A2 and the A1 fallback are done; the upstream PR remains.
 3. **B1 + B2** → queue, Stop & send, batch approvals, control log and rate limit are done; cancel/policies remain.
 4. **C2 + C3** → done: CI matrix, tag-driven release with checksum, Playwright E2E and a frozen-canvas baseline.
-5. **C5–C6** as capacity allows (C1/C4 are done), then **A1 upstream, A3 and A6 at the end** (deferred by decision).
+5. **C6 remainder** (zoom/seasonal skins) as capacity allows, then **A1 upstream, A3 and A6 at the end** (deferred by decision).

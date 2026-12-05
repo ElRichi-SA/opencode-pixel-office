@@ -70,6 +70,14 @@ test("queue, Stop & send and full conversations without leaving the office", asy
   await expect(page.getByText("Respuesta a: Nueva orden E2E")).toBeVisible();
 });
 
+test("high contrast toggles and survives a reload", async ({ page }) => {
+  await page.goto("/?token=ctl");
+  await page.locator("#contrast").click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "contrast");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "contrast");
+});
+
 test("the Spanish UI can be forced with ?lang=es", async ({ page }) => {
   await page.goto("/?token=ctl&lang=es");
   await expect(page.getByText("Asignaciones")).toBeVisible();

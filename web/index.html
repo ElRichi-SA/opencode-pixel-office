@@ -14,6 +14,18 @@
         font-display: swap;
         src: url("fonts/PixelifySans-latin.woff2") format("woff2");
       }
+      :root[data-theme="contrast"] {
+        --bg: #000000;
+        --panel: #08080a;
+        --panel-2: #141418;
+        --panel-3: #202028;
+        --line: #f8f8f8;
+        --line-hi: #ffffff;
+        --text: #ffffff;
+        --muted: #d6d6de;
+        --accent: #ffe600;
+        --px: 0 0 0 2px #ffffff, 3px 3px 0 0 #000000;
+      }
       :root {
         --bg: #100d18;
         --panel: #1a1626;
@@ -30,6 +42,8 @@
       * { box-sizing: border-box; }
       :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
       .hbtn[aria-pressed="true"] { color: var(--accent); }
+      :root[data-theme="contrast"] .muted, :root[data-theme="contrast"] .muted-inline { color: #e6e6ee; }
+      :root[data-theme="contrast"] .pill { filter: saturate(1.5); }
       html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.35 var(--font); }
       body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
       img { image-rendering: pixelated; }
@@ -266,6 +280,7 @@
       <div class="opts">
         <button id="attention-button" class="hbtn" aria-controls="attention"><span data-i18n="attention">Needs attention</span> <span id="attention-count" aria-live="polite">0</span></button>
         <button id="notify" class="hbtn" aria-pressed="false" title="Enable browser notifications">🔔 Alerts</button>
+        <button id="contrast" class="hbtn" aria-pressed="false" aria-label="Toggle high-contrast colors" title="Toggle high-contrast colors">🎨</button>
         <button id="building" class="hbtn" data-i18n-title="building"><span data-i18n="building">▤ Building</span></button>
         <input id="search" class="hsearch" type="search" placeholder="Search" aria-label="Search agents or rooms" data-i18n-placeholder="search" data-i18n-aria="searchAria" />
         <select id="filter" class="hfilter" aria-label="Filter by status" data-i18n-aria="filterAria">

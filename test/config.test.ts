@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadConfig } from "../src/config.ts";
 
-const defaults = { port: 4777, host: "127.0.0.1", token: undefined, allowedHosts: [], debug: false, agentStyles: {}, budget: undefined, viewerToken: undefined, locale: "en" };
+const defaults = { port: 4777, host: "127.0.0.1", token: undefined, allowedHosts: [], debug: false, agentStyles: {}, budget: undefined, viewerToken: undefined, locale: "en", metrics: false };
 
 test("config precedence: env > plugin options > pixel-office.json > defaults", () => {
   assert.deepEqual(loadConfig({}, {}, {}), defaults);
@@ -66,4 +66,11 @@ test("locale accepts en/es and falls back to en", () => {
   assert.equal(loadConfig({}, {}, { locale: "ES" }).locale, "es");
   assert.equal(loadConfig({}, {}, { locale: "fr" }).locale, "en");
   assert.equal(loadConfig({}, { PIXEL_OFFICE_LOCALE: "es" }, {}).locale, "es");
+});
+
+test("metrics are opt-in", () => {
+  assert.equal(loadConfig({}, {}, {}).metrics, false);
+  assert.equal(loadConfig({}, {}, { metrics: true }).metrics, true);
+  assert.equal(loadConfig({}, { PIXEL_OFFICE_METRICS: "1" }, {}).metrics, true);
+  assert.equal(loadConfig({ metrics: true }, { PIXEL_OFFICE_METRICS: "0" }, {}).metrics, false);
 });

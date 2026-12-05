@@ -41,11 +41,21 @@ state.onReset = () => {
   setLocale(localeOverride ?? state.locale);
   applyStatic();
   applyNoticeMode();
+  applyContrast();
   setAgentStyles(state.roles);
   scene.reset();
 };
 setLocale(localeOverride ?? "en");
 applyStatic();
+let contrast = store.get("contrast") === "1";
+function applyContrast() {
+  document.documentElement.dataset.theme = contrast ? "contrast" : "";
+  contrastBtn.textContent = "🎨";
+  contrastBtn.title = t(contrast ? "contrastOn" : "contrast");
+  contrastBtn.setAttribute("aria-label", t("contrastTitle"));
+  contrastBtn.setAttribute("aria-pressed", String(contrast));
+  store.set("contrast", contrast ? "1" : "0");
+}
 const follow = $<HTMLInputElement>("follow");
 const showAll = $<HTMLInputElement>("show-all");
 const threads = $<HTMLInputElement>("threads");
@@ -56,6 +66,12 @@ const conn = $<HTMLElement>("conn");
 const searchBox = $<HTMLInputElement>("search");
 const filterBox = $<HTMLSelectElement>("filter");
 const pinBtn = $<HTMLButtonElement>("pin");
+const contrastBtn = $<HTMLButtonElement>("contrast");
+contrastBtn.onclick = () => {
+  contrast = !contrast;
+  applyContrast();
+};
+applyContrast();
 const roleBadge = $<HTMLElement>("role");
 const attentionPanel = $<HTMLDetailsElement>("attention");
 attentionPanel.open = !matchMedia("(max-width: 860px)").matches;

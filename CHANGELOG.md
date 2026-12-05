@@ -11,12 +11,17 @@ All notable changes to this project are documented here. The format follows
   conversations, queues, approvals, attention queue, control log, usage, notifications and timeline. Canvas art
   (room signs, ticker) stays untranslated.
 
+- **Optional Prometheus metrics.** `metrics: true` exposes `/metrics` with clients, rooms, agents, waiting,
+  errors, control results, rate-limit hits and SSE drops; it uses the normal token/loopback auth.
+- **High-contrast theme.** The 🎨 header toggle sets `data-theme="contrast"`, persists in `localStorage` and
+  translates with the rest of the UI; canvas art keeps its palette.
+
 ### Changed
 
 - **SSE batching and backpressure.** Ops are flushed every 50 ms with replaceable ops coalesced per agent/room;
   clients more than 512 KB behind are skipped until they drain and then receive a full snapshot.
 - **Size budget.** The built plugin is checked against 1.5 MB raw / 400 KB gzip in the unit suite.
-- The test suite now covers 97 unit cases and 6 Playwright E2E checks (including the Spanish UI).
+- The test suite now covers 99 unit cases and 7 Playwright E2E checks (including the Spanish UI and high contrast).
 
 ## [0.3.0] – 2026-12-03
 

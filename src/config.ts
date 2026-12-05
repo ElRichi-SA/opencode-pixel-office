@@ -19,6 +19,8 @@ export interface Config {
   budget?: number;
   /** UI language (en, es) */
   locale: "en" | "es";
+  /** expose Prometheus metrics at /metrics */
+  metrics: boolean;
 }
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
@@ -100,5 +102,6 @@ export function loadConfig(
     agentStyles: agentStyles(opts.agents ?? file.agents),
     budget: Number.isFinite(budget) && budget > 0 ? budget : undefined,
     locale: (str(env.PIXEL_OFFICE_LOCALE ?? opts.locale ?? file.locale) ?? "en").toLowerCase().startsWith("es") ? "es" : "en",
+    metrics: flag(env.PIXEL_OFFICE_METRICS ?? opts.metrics ?? file.metrics) ?? false,
   };
 }

@@ -20,6 +20,8 @@ export interface HubOptions {
   token?: string;
   /** optional read-only token; requires `token` */
   viewerToken?: string;
+  /** expose Prometheus metrics at /metrics */
+  metrics?: boolean;
   /** extra host names accepted without a token (e.g. a Tailscale MagicDNS name) */
   allowedHosts?: string[];
   html: string;
@@ -237,6 +239,10 @@ export class Hub {
   private locale = "en";
   private auditLog: AuditEntry[] = [];
   private controlHits = new Map<string, number[]>();
+  private sseDropped = 0;
+  private controlsOk = 0;
+  private controlsError = 0;
+  private rateLimited = 0;
 
   constructor(store: Store, opts: HubOptions) {
     this.store = store;
@@ -374,6 +380,7 @@ export class Hub {
       if (client.res.writableLength > SSE_LIMIT) {
         // the consumer is behind: drop this frame and send a full snapshot once it drains
         client.stale = true;
+        this.sseDropped++;
         client.res.once("drain", () => {
           client.stale = false;
           this.sendSnapshot(client.res);
@@ -458,6 +465,7 @@ export class Hub {
       if (!allowed.ok) return this.send(res, 403, "text/plain", allowed.reason ?? "forbidden");
       const ip = isLoopback(req.socket.remoteAddress) ? "local" : req.socket.remoteAddress;
       if (!this.allowControl(req)) {
+        this.rateLimited++;
         this.recordAudit({ at: Date.now(), action: "rate-limit", sessionID: "", ok: false, error: "too many control requests", ip });
         return this.send(res, 429, "application/json", JSON.stringify({ ok: false, error: "too many control requests" }), { "retry-after": "2" });
       }
@@ -475,10 +483,12 @@ export class Hub {
         const entry = this.controlAudit(body, true, undefined, ip);
         await this.controller!(body);
         this.recordAudit(entry);
+        this.controlsOk++;
         return this.send(res, 200, "application/json", JSON.stringify({ ok: true }));
       } catch (err) {
         const entry = this.controlAudit(body, false, String(err).slice(0, 200), ip);
         this.recordAudit(entry);
+        this.controlsError++;
         return this.send(res, 502, "application/json", JSON.stringify({ ok: false, error: String(err) }));
       }
     }
@@ -552,6 +562,41 @@ export class Hub {
         return this.send(res, 200, "application/json", JSON.stringify(this.snapshot()));
       case "/api/audit":
         return this.send(res, 200, "application/json", JSON.stringify({ entries: this.auditLog }));
+      case "/metrics": {
+        if (!this.opts.metrics) return this.send(res, 404, "text/plain", "not found");
+        const snapshot = this.store.snapshot();
+        const agents = snapshot.agents;
+        const waiting = agents.filter((a) => a.waiting).length;
+        const errors = agents.filter((a) => a.status === "error" || a.failure).length;
+        const lines = [
+          "# HELP pixel_office_clients Connected SSE clients",
+          "# TYPE pixel_office_clients gauge",
+          `pixel_office_clients ${this.clients.size}`,
+          "# HELP pixel_office_rooms Sessions tracked as rooms",
+          "# TYPE pixel_office_rooms gauge",
+          `pixel_office_rooms ${snapshot.rooms.length}`,
+          "# HELP pixel_office_agents Agents tracked in rooms",
+          "# TYPE pixel_office_agents gauge",
+          `pixel_office_agents ${agents.length}`,
+          "# HELP pixel_office_waiting Agents waiting for an approval or answer",
+          "# TYPE pixel_office_waiting gauge",
+          `pixel_office_waiting ${waiting}`,
+          "# HELP pixel_office_errors Agents with an unresolved failure",
+          "# TYPE pixel_office_errors gauge",
+          `pixel_office_errors ${errors}`,
+          "# HELP pixel_office_controls_total Control requests by result",
+          "# TYPE pixel_office_controls_total counter",
+          `pixel_office_controls_total{result="ok"} ${this.controlsOk}`,
+          `pixel_office_controls_total{result="error"} ${this.controlsError}`,
+          "# HELP pixel_office_rate_limited_total Control requests rejected by the rate limit",
+          "# TYPE pixel_office_rate_limited_total counter",
+          `pixel_office_rate_limited_total ${this.rateLimited}`,
+          "# HELP pixel_office_sse_dropped_total SSE frames skipped because a client was behind",
+          "# TYPE pixel_office_sse_dropped_total counter",
+          `pixel_office_sse_dropped_total ${this.sseDropped}`,
+        ];
+        return this.send(res, 200, "text/plain; version=0.0.4; charset=utf-8", lines.join("\n") + "\n");
+      }
       case "/api/transcript": {
         const id = url.searchParams.get("id") ?? "";
         const transcript = id ? this.store.transcript(id) : undefined;
