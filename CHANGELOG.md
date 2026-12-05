@@ -3,19 +3,17 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.4.0] – 2026-12-05
 
 ### Added
 
 - **English/Spanish UI.** `locale` in `pixel-office.json` (or `?lang=es` in the URL) translates the header, panel,
   conversations, queues, approvals, attention queue, control log, usage, notifications and timeline. Canvas art
   (room signs, ticker) stays untranslated.
-
 - **Optional Prometheus metrics.** `metrics: true` exposes `/metrics` with clients, rooms, agents, waiting,
   errors, control results, rate-limit hits and SSE drops; it uses the normal token/loopback auth.
 - **High-contrast theme.** The 🎨 header toggle sets `data-theme="contrast"`, persists in `localStorage` and
   translates with the rest of the UI; canvas art keeps its palette.
-
 - **Persisted activity history (opt-out).** Closed activity intervals are mirrored to
   `~/.local/share/opencode/pixel-office/history.jsonl` (mode 600, 7 days / 10 MB) and restored on start, so the
   timeline survives restarts within the 2-hour window. Only names, room titles/folders, states and timestamps are
@@ -133,4 +131,5 @@ First public release.
 
 [0.1.0]: https://github.com/gingerthighs/opencode-pixel-office/releases/tag/v0.1.0
 [0.3.0]: https://github.com/ElRichi-SA/opencode-pixel-office/releases/tag/v0.3.0
+[0.4.0]: https://github.com/ElRichi-SA/opencode-pixel-office/releases/tag/v0.4.0
 [0.2.0]: https://github.com/ElRichi-SA/opencode-pixel-office/releases/tag/v0.2.0
