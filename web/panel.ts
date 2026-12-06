@@ -156,6 +156,8 @@ export class Panel {
   private renameDraft = "";
   /** delete confirmation per session */
   private deleteArmed = new Map<string, number>();
+  /** composer draft to focus after inserting question answers */
+  private focusDraft?: string;
 
   constructor(state: ClientState, cb: PanelCallbacks) {
     this.state = state;
@@ -404,6 +406,10 @@ export class Panel {
     ta.setAttribute("aria-label", target.agent ? t("orderFor", { name: target.agent }) : t("followupAria"));
     ta.value = this.drafts.get(key) ?? "";
     ta.oninput = () => this.drafts.set(key, ta.value);
+    if (this.focusDraft === key) {
+      this.focusDraft = undefined;
+      if (typeof (ta as HTMLTextAreaElement).focus === "function") ta.focus();
+    }
     const send = el("button", "btn ok", t("sendOrder"));
     send.setAttribute("type", "button");
     const submit = () => {
@@ -728,6 +734,40 @@ export class Panel {
     return box;
   }
 
+  private optionCards(q: AskQuestion, selected: Set<string>): HTMLElement {
+    const cards = el("div", "opt-cards");
+    for (const option of q.options) {
+      const chosen = selected.has(option.label);
+      const b = el("button", "opt-card" + (chosen ? " sel" : ""));
+      b.setAttribute("type", "button");
+      b.setAttribute("aria-pressed", String(chosen));
+      b.append(el("span", "opt-label", option.label));
+      if (option.description) b.append(el("span", "opt-desc", option.description));
+      b.onclick = () => {
+        if (q.multiple) {
+          if (selected.has(option.label)) selected.delete(option.label);
+          else selected.add(option.label);
+        } else {
+          selected.clear();
+          selected.add(option.label);
+        }
+        this.cb.touch?.();
+      };
+      cards.append(b);
+    }
+    return cards;
+  }
+
+  private answerText(questions: AskQuestion[], selections: Set<string>[]): string {
+    const lines: string[] = [];
+    questions.forEach((q, index) => {
+      const labels = [...(selections[index] ?? [])];
+      if (!labels.length) return;
+      lines.push(questions.length > 1 ? `${q.question}: ${labels.join(", ")}` : labels.join(", "));
+    });
+    return lines.join("\n");
+  }
+
   private questionBox(a: Agent, ask: Ask, caps: { control: boolean; question?: boolean; reason?: string }): HTMLElement {
     const questions: AskQuestion[] = ask.questions?.length
       ? ask.questions
@@ -751,48 +791,8 @@ export class Panel {
       meta.append(el("span", "muted-inline", t(q.multiple ? "chooseMany" : "chooseOne")));
       section.append(meta, el("div", "ask-q-title", q.question));
 
-      if (canReply) {
-        const cards = el("div", "opt-cards");
-        for (const option of q.options) {
-          const chosen = selected.has(option.label);
-          const b = el("button", "opt-card" + (chosen ? " sel" : ""));
-          b.setAttribute("type", "button");
-          b.setAttribute("aria-pressed", String(chosen));
-          b.append(el("span", "opt-label", option.label));
-          if (option.description) b.append(el("span", "opt-desc", option.description));
-          b.onclick = () => {
-            if (q.multiple) {
-              if (selected.has(option.label)) selected.delete(option.label);
-              else selected.add(option.label);
-            } else {
-              selected.clear();
-              selected.add(option.label);
-            }
-            this.cb.touch?.();
-          };
-          cards.append(b);
-        }
-        section.append(cards);
-        if (q.custom) section.append(el("div", "muted-inline", t("customHint")));
-      } else {
-        for (const option of q.options) {
-          const row = el("div", "opt-copy");
-          const text = el("div", "opt-copy-text");
-          text.append(el("span", "opt-label", option.label));
-          if (option.description) text.append(el("span", "opt-desc", option.description));
-          const copy = el("button", "chip copy", t("copy"));
-          copy.title = t("copyThisAnswer");
-          copy.onclick = () => {
-            void copyText(option.label).then((ok) => {
-              this.actions.set(a.id, { text: t(ok ? "answerCopied" : "copyFailed"), error: !ok });
-              this.cb.touch?.();
-            });
-          };
-          row.append(text, copy);
-          section.append(row);
-        }
-        if (q.custom) section.append(el("div", "muted-inline", t("customHint")));
-      }
+      section.append(this.optionCards(q, selected));
+      if (q.custom) section.append(el("div", "muted-inline", t("customHint")));
       wrap.append(section);
     });
 
@@ -819,7 +819,37 @@ export class Panel {
       wrap.append(btns);
       if (!complete) wrap.append(el("div", "muted-inline", t("answerAll")));
     } else {
-      wrap.append(el("div", "muted-inline", t("noQuestionApi")));
+      const btns = el("div", "ask-btns");
+      const empty = selections.every((selected) => selected.size === 0);
+      if (caps.control) {
+        const insert = el("button", "btn ok", t("insertIntoMessage"));
+        insert.setAttribute("type", "button");
+        insert.disabled = empty;
+        insert.onclick = () => {
+          const text = this.answerText(questions, selections);
+          if (!text) return;
+          const current = this.drafts.get(a.id) ?? "";
+          this.drafts.set(a.id, current.trim() ? current.replace(/\s*$/, "") + "\n" + text : text);
+          this.focusDraft = a.id;
+          this.actions.set(a.id, { text: t("insertedIntoMessage") });
+          this.cb.touch?.();
+        };
+        btns.append(insert);
+      }
+      const copy = el("button", "btn", t("copyAnswers"));
+      copy.setAttribute("type", "button");
+      copy.disabled = empty;
+      copy.onclick = () => {
+        const text = this.answerText(questions, selections);
+        if (!text) return;
+        void copyText(text).then((ok) => {
+          this.actions.set(a.id, { text: t(ok ? "copiedAnswers" : "copyFailed"), error: !ok });
+          this.cb.touch?.();
+        });
+      };
+      btns.append(copy);
+      wrap.append(btns);
+      wrap.append(el("div", "muted-inline", t("questionFallbackHint")));
     }
     return wrap;
   }

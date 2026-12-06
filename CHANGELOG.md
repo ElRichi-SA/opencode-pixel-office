@@ -11,7 +11,9 @@ All notable changes to this project are documented here. The format follows
   and every option description. The panel renders each option once with its description, shows all questions, and
   keeps **Send answers** disabled until every question is answered; answers are sent in question order. Hosts
   without `question.reply` keep the copy-to-terminal fallback. Limits: 10 questions, 12 options, 300-char
-  descriptions.
+  descriptions. Without a host question API, options are selectable per question and **Insert into message** appends
+  the ordered answers to the order composer; **Copy answers** copies the same text. A normal message may not unblock
+  the question, so the terminal remains the reliable fallback.
 
 ### Fixed
 
@@ -20,7 +22,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- The test suite now covers 110 unit cases and 8 Playwright E2E checks.
+- The test suite now covers 111 unit cases and 8 Playwright E2E checks.
 
 ## [0.4.2] – 2026-12-05
 

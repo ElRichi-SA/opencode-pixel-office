@@ -202,6 +202,8 @@ No se ha modificado ningún archivo de código. Para incorporar las mejoras, con
 - Mapper y store mapean el array completo con límites (10 preguntas, 12 opciones, 300 caracteres por descripción).
 - La UI pinta cada opción una sola vez, con descripción, todas las preguntas y un único **Enviar respuestas**
   deshabilitado hasta contestar todas; las respuestas se envían en orden.
-- Fallback sin `question.reply`: todas las preguntas y descripciones visibles con botones de copiar.
+- Fallback sin `question.reply`: todas las preguntas y descripciones visibles; se puede seleccionar por pregunta e
+  **Insertar en el mensaje** (se añade al cuadro de orden con el formato `Pregunta: respuesta`) o **Copiar
+  respuestas**. Un mensaje normal puede no desbloquear el tool; la terminal sigue siendo la vía fiable.
 - Tests: 110 unitarios (mapper, store y panel, incluida la ausencia de duplicados y el payload multi-pregunta) y
   8 E2E (pregunta de dos ítems, descripciones y bloqueo del envío).

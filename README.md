@@ -121,7 +121,7 @@ Version `0.4.2` focuses on opencode **2.4.x** (the V2 plugin host), whose event 
   endpoints, the team snapshot, both composer paths, the conversation cache/API, notifications, agent styles,
   the order queue, batch approvals, the control log, the rate limit, viewer roles, usage, filters, session
   actions, i18n, metrics, persisted history, multi-process control routing and the full question UI:
-  **110 unit tests**, plus **8 Playwright E2E** checks (approvals, queue, conversations,
+  **111 unit tests**, plus **8 Playwright E2E** checks (approvals, queue, conversations,
   viewer, mobile, high contrast, Spanish UI and a visual baseline).
 - **Full conversations.** The agent panel shows every user prompt and the complete replies under
   *Conversation* (`GET /api/transcript`), with the final answer marked. The live snapshot stays small and the store
@@ -384,8 +384,9 @@ The file is mode `600`, keeps up to 7 days / 10 MB, and persistence can be disab
   up in the room like any other run. Failed sends are shown inline.
 - **Questions:** all questions are shown, each with its options and descriptions. Pick one (or several when the
   question allows it) for every question; **Send answers** stays disabled until all have an answer and sends them in
-  order. On hosts without a question API the options have copy buttons for the terminal, and *Reject* is still
-  available when the host supports replies.
+  order. On hosts without a question API, select answers per question and use **Insert into message** to append them
+  to the order composer, or **Copy answers** for the terminal. A normal message may not unblock the host's question;
+  answering in the terminal is still the reliable path until opencode exposes `question.reply`.
 - **Queued orders:** prompts the host accepted while the agent was busy appear under *Queued orders* with their
   delivery mode (`steer`/`queue`) until the host delivers them. **Stop & send** interrupts the current run and
   sends the composed order. Cancelling a queued prompt is not exposed by the plugin API.

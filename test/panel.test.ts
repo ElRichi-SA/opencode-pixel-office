@@ -208,9 +208,14 @@ test("multi-select questions collect answers and fall back to copying without th
   const detail2 = elements.get("detail")!;
   assert.equal(detail2.find("Send answers"), undefined);
   assert.match(detail2.textContent, /no question API/);
-  assert.match(detail2.textContent, /A/);
-  assert.match(detail2.textContent, /B/);
-  assert.ok(descendants(detail2).some((n) => n.className.includes("chip copy")), "options remain visible for copying");
+  const card = (text: string) => descendants(detail2).find((n) => n.tag === "button" && n.className.includes("opt-card") && n.textContent.startsWith(text));
+  card("A")!.onclick!();
+  card("B")!.onclick!();
+  fallback.render("s", "s");
+  detail2.find("Insert into message")!.onclick!();
+  fallback.render("s", "s");
+  const ta = descendants(detail2).find((n) => n.tag === "textarea") as any;
+  assert.equal(ta.value, "A, B", "the selection is appended to the message draft");
 });
 
 test("queued orders are listed and Stop & send interrupts before prompting", async (t) => {
@@ -354,4 +359,38 @@ test("all questions and descriptions render once, and answers are sent in order"
   await Promise.resolve();
   await Promise.resolve();
   assert.deepEqual(requests[0], { action: "question", sessionID: "s", requestID: "q3", answers: [["Postgres"], ["Next.js"]] });
+});
+
+test("without a question API, selections are inserted per question into the message", async (t) => {
+  const elements = installDOM(t);
+  const store = new Store();
+  store.apply({ type: "session.created", properties: { info: { id: "s", title: "Questions" } } });
+  store.apply({
+    type: "question.asked",
+    properties: {
+      sessionID: "s",
+      id: "q4",
+      questions: [
+        { question: "¿Qué base de datos?", header: "DB", options: [{ label: "Postgres", description: "Relacional" }, { label: "SQLite", description: "Local" }] },
+        { question: "¿Qué framework?", header: "FW", options: [{ label: "Next.js", description: "SSR" }, { label: "Vite", description: "SPA" }] },
+      ],
+    },
+  });
+  const state = new ClientState();
+  state.load(store.snapshot());
+  const panel = new Panel(state, {
+    selectRoom: () => {}, select: () => {}, control: async () => { assert.fail("no question control"); },
+    caps: () => ({ control: true, question: false }), workerName: () => undefined, personInfo: () => undefined, roster: () => [], search: () => "", filter: () => "all" as const,
+    transcript: () => undefined,
+  });
+  panel.render("s", "s");
+  const detail = elements.get("detail")!;
+  const card = (text: string) => descendants(detail).find((n) => n.tag === "button" && n.className.includes("opt-card") && n.textContent.startsWith(text));
+  card("Postgres")!.onclick!();
+  card("Next.js")!.onclick!();
+  panel.render("s", "s");
+  detail.find("Insert into message")!.onclick!();
+  panel.render("s", "s");
+  const ta = descendants(detail).find((n) => n.tag === "textarea") as any;
+  assert.equal(ta.value, "¿Qué base de datos?: Postgres\n¿Qué framework?: Next.js");
 });
