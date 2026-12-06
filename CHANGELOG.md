@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Compact session switcher.** The header shows only the current session; a ▾ menu lists the others on desktop and
+  mobile, with the active room, project and agent count.
+- **Mobile options menu.** The mobile header keeps only the logo and session switcher; alerts, contrast, building,
+  search, filter, pin, threads/timeline/follow/all and the connection state live in an **Options** section of the
+  session menu.
+- **Mobile floor bar.** Above the office on phones, showing the floor/project and opening the building view; the
+  in-canvas elevator badge is hidden on small screens.
 - **Complete question prompts.** `question.asked` now keeps every question, its header, `multiple`/`custom` flags
   and every option description. The panel renders each option once with its description, shows all questions, and
   keeps **Send answers** disabled until every question is answered; answers are sent in question order. Hosts
@@ -22,7 +29,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- The test suite now covers 111 unit cases and 8 Playwright E2E checks.
+- The test suite now covers 112 unit cases and 10 Playwright E2E checks.
 
 ## [0.4.2] – 2026-12-05
 

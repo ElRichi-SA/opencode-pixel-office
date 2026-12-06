@@ -48,12 +48,37 @@
       body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
       img { image-rendering: pixelated; }
       header {
-        display: flex; align-items: center; gap: 14px; padding: 8px 14px;
+        display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 8px 14px;
         background: linear-gradient(#211b31, var(--panel)); border-bottom: 2px solid var(--line); min-width: 0;
       }
       h1 { font-size: 19px; margin: 0; white-space: nowrap; letter-spacing: 1px; text-shadow: 2px 2px 0 #0a0810; }
       h1 span { color: var(--accent); }
-      #rooms { display: flex; gap: 8px; overflow-x: auto; flex: 1; min-width: 0; padding: 4px 4px 6px; scrollbar-width: thin; }
+      #session-switch { position: relative; display: flex; flex: 0 1 320px; min-width: 220px; max-width: 420px; }
+      .session-current { display: flex; align-items: center; gap: 7px; width: 100%; min-width: 0; background: var(--panel-2); color: var(--text); border: 0; box-shadow: var(--px); padding: 5px 10px; font: inherit; cursor: pointer; }
+      .session-current:hover { background: var(--panel-3); }
+      .session-current .s-proj { color: var(--muted); white-space: nowrap; }
+      .session-current .s-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .session-current .s-count { background: #0f0c17; color: var(--muted); padding: 0 5px; font-size: 12px; }
+      .session-current .chev { margin-left: auto; color: var(--accent); }
+      .session-current.no-menu .chev { display: none; }
+      .session-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; min-width: 280px; max-width: min(440px, 92vw); max-height: 70vh; overflow-y: auto; background: var(--panel); border: 2px solid var(--line); box-shadow: 4px 4px 0 #0a0810; }
+      .session-menu[hidden] { display: none; }
+      .session-menu-head { padding: 8px 12px 4px; color: var(--accent); text-transform: uppercase; letter-spacing: 1px; font-size: 12px; }
+      .session-item { display: flex; align-items: center; gap: 7px; width: 100%; text-align: left; background: none; border: 0; color: var(--text); font: inherit; padding: 7px 12px; cursor: pointer; }
+      .session-item:hover, .session-item[aria-checked="true"] { background: var(--panel-2); }
+      .session-item .dot { width: 8px; height: 8px; background: #868e96; flex: none; }
+      .session-item .s-proj { color: var(--muted); white-space: nowrap; }
+      .session-item .s-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+      .session-item .s-count { margin-left: auto; background: #0f0c17; color: var(--muted); padding: 0 5px; font-size: 12px; }
+      .session-options { border-top: 1px solid var(--line); }
+      .session-options .opts { display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 8px 12px 12px; color: var(--muted); }
+      .session-options .opts label { justify-content: flex-start; }
+      .session-options .opts .hsearch, .session-options .opts .hfilter { width: 100%; }
+      .opts-slot { display: contents; }
+      .floor-bar { display: none; width: 100%; align-items: center; gap: 8px; background: var(--panel-2); color: var(--text); border: 0; border-bottom: 2px solid var(--line); font: inherit; padding: 7px 12px; cursor: pointer; text-align: left; }
+      .floor-bar .elev { color: var(--accent); }
+      .floor-bar .floor-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .floor-bar[aria-pressed="true"] { color: var(--accent); }
       .tab {
         display: flex; align-items: center; gap: 7px; max-width: 280px; flex: none;
         background: var(--panel-2); color: var(--text); border: 0; box-shadow: var(--px);
@@ -66,7 +91,7 @@
       .tab .proj { color: var(--muted); white-space: nowrap; }
       .tab .ttl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .tab .count { background: #0f0c17; color: var(--muted); padding: 0 5px; font-size: 12px; }
-      .opts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; align-items: center; color: var(--muted); }
+      .opts { display: flex; flex: 1 1 520px; flex-wrap: wrap; justify-content: flex-end; gap: 9px; align-items: center; color: var(--muted); }
       .opts label { display: flex; gap: 5px; align-items: center; cursor: pointer; }
       .opts input { accent-color: var(--accent); }
       .conn { width: 10px; height: 10px; background: #868e96; flex: none; box-shadow: 0 0 0 2px #0a0810; }
@@ -268,8 +293,13 @@
       }
       @media (max-width: 860px) {
         body { display: block; height: auto; min-height: 100%; overflow: auto; }
-        header { position: sticky; top: 0; z-index: 10; flex-wrap: wrap; padding: calc(8px + env(safe-area-inset-top)) 16px 8px; }
-        #rooms { order: 3; flex-basis: 100%; }
+        header { position: sticky; top: 0; z-index: 10; flex-wrap: nowrap; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; }
+        h1 { font-size: 17px; }
+        #session-switch { flex: 1; max-width: none; }
+        .session-current { min-height: 38px; }
+        .session-menu { position: fixed; left: 8px; right: 8px; top: var(--menu-top, 64px); max-width: none; max-height: calc(100dvh - var(--menu-top, 64px) - 8px); }
+        .opts-slot { display: none; }
+        .floor-bar:not([hidden]) { display: flex; }
         main { display: block; }
         #left { display: block; }
         #stage { aspect-ratio: 4 / 3; max-height: 52vh; }
@@ -291,7 +321,23 @@
   <body>
     <header>
       <h1>PIXEL <span>OFFICE</span></h1>
-      <nav id="rooms" aria-label="Sessions" data-i18n-aria="sessionsAria"></nav>
+      <div id="session-switch" class="session-switch">
+        <button id="session-current" class="session-current" type="button" aria-haspopup="menu" aria-expanded="false">
+          <span class="dot"></span>
+          <span class="s-proj"></span>
+          <span class="s-title"></span>
+          <span class="s-count"></span>
+          <span class="chev" aria-hidden="true">▾</span>
+        </button>
+        <div id="session-menu" class="session-menu" hidden>
+          <div class="session-menu-head" data-i18n="sessions">Sessions</div>
+          <div id="session-list" role="menu" aria-label="Sessions" data-i18n-aria="sessionsAria"></div>
+          <div id="session-options" class="session-options" hidden>
+            <div class="session-menu-head" data-i18n="options">Options</div>
+          </div>
+        </div>
+      </div>
+      <div id="opts-slot" class="opts-slot">
       <div class="opts">
         <button id="attention-button" class="hbtn" aria-controls="attention"><span data-i18n="attention">Needs attention</span> <span id="attention-count" aria-live="polite">0</span></button>
         <button id="notify" class="hbtn" aria-pressed="false" title="Enable browser notifications">🔔 Alerts</button>
@@ -312,9 +358,11 @@
         <span id="role" class="role-badge" hidden data-i18n="readOnly">read-only</span>
         <span id="conn" class="conn" title="connecting…"></span>
       </div>
+      </div>
     </header>
     <main>
       <div id="left">
+        <button id="floor" class="floor-bar" type="button" hidden aria-pressed="false"><span class="elev" aria-hidden="true">▥</span> <span id="floor-label" class="floor-label"></span></button>
         <div id="stage"><canvas id="office" role="img" aria-label="Pixel office: agents at their desks" data-i18n-aria="canvasAria"></canvas></div>
         <div id="timeline" aria-label="Timeline"></div>
       </div>

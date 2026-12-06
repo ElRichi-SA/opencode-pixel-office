@@ -60,6 +60,7 @@ export class Scene {
   private tempSeq = 0;
   private teleport = true;
   private still = false;
+  private compact = false;
   private last = performance.now();
   private hovered?: string;
   private view = { s: 1, ox: 0, oy: 0, cw: 0, ch: 0 };
@@ -189,6 +190,7 @@ export class Scene {
   // ---------- geometry ----------
 
   private resize() {
+    this.compact = typeof matchMedia === "function" && matchMedia("(max-width: 860px)").matches;
     const box = this.canvas.parentElement!.getBoundingClientRect();
     const dpr = devicePixelRatio || 1;
     this.canvas.width = Math.max(1, Math.round(box.width * dpr));
@@ -641,6 +643,10 @@ export class Scene {
 
   /** "floor N · project" plate in the corner; click opens the building view */
   private floorBadge(g: CanvasRenderingContext2D) {
+    if (this.compact) {
+      this.badge = undefined;
+      return;
+    }
     const room = this.roomId ? this.state.rooms.get(this.roomId) : undefined;
     if (!room) {
       this.badge = undefined;
@@ -669,6 +675,15 @@ export class Scene {
     g.textBaseline = "middle";
     g.fillText(text, x + 26, y + 12);
     this.badge = { x, y, w, h: 22 };
+  }
+
+  /** Floor number and project label for the mobile floor bar (same ordering as the building view). */
+  floorInfo(): { index: number; total: number; label: string } | undefined {
+    const room = this.roomId ? this.state.rooms.get(this.roomId) : undefined;
+    if (!room) return;
+    const floors = this.floors();
+    const index = floors.findIndex((f) => f.dir === room.directory);
+    return { index: Math.max(1, index + 1), total: floors.length, label: basename(room.directory) || "—" };
   }
 
   // ---------- building view ----------

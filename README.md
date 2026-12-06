@@ -63,6 +63,8 @@ has nothing to do takes a break in the lounge.
 | 🔎 **Search, filters & pins** | Search rooms and agents, filter by waiting/failed/busy, and pin a room so *Follow* stays on it. |
 | 🛠 **Session actions** | Rename a session inline or delete it behind a two-click confirmation. |
 | 👁 **Read-only viewer token** | Share a wall display or phone view that can see everything but cannot approve, stop or send. |
+| 🧭 **Compact session switcher** | Only the current session is shown; a ▾ menu lists the others on desktop and mobile. On mobile the header keeps the logo + switcher and every other control lives in an **Options** section of the same menu. |
+| 🛗 **Mobile floor bar** | Above the office on phones: shows the floor/project and opens the building view; the in-canvas elevator badge is hidden on small screens. |
 | 🌐 **English & Spanish** | Set `locale` (or `?lang=es`) for the whole UI; canvas art stays as set dressing. |
 | 🎨 **High contrast** | The 🎨 button switches the panel/header to a high-contrast palette and remembers it. |
 | 📈 **Prometheus metrics** | Optional `/metrics` with clients, rooms, agents, waiting, errors, control counters and SSE drops. |
@@ -95,6 +97,7 @@ Version `0.4.2` focuses on opencode **2.4.x** (the V2 plugin host), whose event 
   without a reload.
 - **The demo answers orders.** `scripts/mock.ts` now creates or continues a session when you send an order, instead
   of reporting an interrupt error.
+- **Compact navigation.** The current session is the only one shown; a dropdown lists the rest. On mobile the header keeps just the logo and the switcher, with every option moved into the same menu, and a floor bar above the office replaces the in-canvas elevator badge.
 - **Full question prompts.** The mapper/store now keep every `QuestionOption.description`, every question in
   `questions[]`, `multiple` and `custom`; the panel renders each option once, shows all questions and descriptions,
   and blocks **Send answers** until every question has a selection. Answers are sent in question order; hosts
@@ -121,7 +124,7 @@ Version `0.4.2` focuses on opencode **2.4.x** (the V2 plugin host), whose event 
   endpoints, the team snapshot, both composer paths, the conversation cache/API, notifications, agent styles,
   the order queue, batch approvals, the control log, the rate limit, viewer roles, usage, filters, session
   actions, i18n, metrics, persisted history, multi-process control routing and the full question UI:
-  **111 unit tests**, plus **8 Playwright E2E** checks (approvals, queue, conversations,
+  **112 unit tests**, plus **10 Playwright E2E** checks (approvals, queue, conversations,
   viewer, mobile, high contrast, Spanish UI and a visual baseline).
 - **Full conversations.** The agent panel shows every user prompt and the complete replies under
   *Conversation* (`GET /api/transcript`), with the final answer marked. The live snapshot stays small and the store
@@ -339,7 +342,9 @@ By default only the nine fictional staff have desks; unknown agents (for example
 
 | Control | What it does |
 |---|---|
-| **Room tabs** | One tab per session (main session + its subagents). Rooms idle for more than two hours are hidden. |
+| **Session switcher** | Shows only the current session; a ▾ menu lists the others (desktop and mobile). Rooms idle for more than two hours are hidden unless **All** is on. |
+| **Options (mobile)** | Inside the session menu: alerts, contrast, building, search, filter, pin, threads/timeline/follow/all and the connection state. |
+| **Floor bar (mobile)** | Above the office: floor number and project; tap to open or leave the building view. The elevator badge inside the canvas is hidden on phones. |
 | **Needs attention** | Queue across all rooms. Click an entry to jump to the room and open the details. |
 | **▤ Building** | Overview with one floor per project folder; click an office to ride the elevator there. |
 | **Threads** | Lines from the boss to everyone working on one of their assignments. |

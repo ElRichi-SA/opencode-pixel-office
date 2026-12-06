@@ -35,6 +35,39 @@ test.describe("mobile", () => {
     const agents = await page.locator("#agents").boundingBox();
     expect(detail?.y ?? Infinity).toBeLessThan(agents?.y ?? 0);
   });
+
+  test("the header keeps the logo and session menu while options live inside it", async ({ page }) => {
+    await page.goto("/?token=ctl");
+    await expect(page.locator("header h1")).toBeVisible();
+    await expect(page.locator("#session-current")).toBeVisible();
+    await expect(page.locator(".opts")).toBeHidden();
+    await page.locator("#session-current").click();
+    await expect(page.locator(".session-menu")).toBeVisible();
+    await expect(page.getByText("Options", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Needs attention/ })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".session-menu")).toBeHidden();
+
+    const floor = page.locator("#floor");
+    await expect(floor).toBeVisible();
+    const floorBox = await floor.boundingBox();
+    const stageBox = await page.locator("#stage").boundingBox();
+    expect(floorBox?.y ?? Infinity).toBeLessThan(stageBox?.y ?? 0);
+    await floor.click();
+    await expect(floor).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+test("the session switcher shows the current session and switches from the menu", async ({ page }) => {
+  await page.goto("/?token=ctl");
+  const current = page.locator("#session-current");
+  await expect(current).toContainText("Sprint E2E");
+  await expect(page.locator(".session-menu")).toBeHidden();
+  await current.click();
+  await expect(page.locator(".session-menu")).toBeVisible();
+  await page.locator(".session-item", { hasText: "Second room" }).click();
+  await expect(current).toContainText("Second room");
+  await expect(page.locator(".session-menu")).toBeHidden();
 });
 
 test("approve all answers both pending permissions and audit records them", async ({ page }) => {

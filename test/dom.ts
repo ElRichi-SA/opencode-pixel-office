@@ -46,7 +46,8 @@ export class Element {
 export function installDOM(t: import("node:test").TestContext) {
   const previous = Object.getOwnPropertyDescriptor(globalThis, "document");
   t.after(() => { if (previous) Object.defineProperty(globalThis, "document", previous); else Reflect.deleteProperty(globalThis, "document"); });
-  const elements = new Map(["rooms", "agents", "detail", "show-all"].map((id) => [id, new Element("div")]));
+  const ids = ["rooms", "agents", "detail", "show-all", "session-current", "session-list", "session-switch", "session-menu", "session-options", "opts-slot", "floor", "floor-label"];
+  const elements = new Map(ids.map((id) => [id, new Element("div")]));
   Object.defineProperty(globalThis, "document", { configurable: true, value: {
     getElementById: (id: string) => elements.get(id),
     createElement: (tag: string) => new Element(tag),

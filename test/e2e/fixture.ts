@@ -48,6 +48,8 @@ hub.setController(async (req) => {
 });
 
 session("ses_room", "Sprint E2E", "jefe-oficina");
+session("ses_room2", "Second room", "jefe-oficina");
+events("session.status", { sessionID: "ses_room2", status: { type: "idle" } });
 events("session.status", { sessionID: "ses_room", status: { type: "busy" } });
 events("session.inbox", { sessionID: "ses_room", id: "i1", text: "Orden en cola E2E", delivery: "steer", state: "enqueued" });
 
@@ -110,6 +112,7 @@ hub.setStyles({
 });
 hub.setBudget(1);
 hub.setQuestionControl(true);
+
 
 await hub.listen();
 console.log(`e2e fixture http://127.0.0.1:${port}/`);

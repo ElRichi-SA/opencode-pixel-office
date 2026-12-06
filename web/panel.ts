@@ -139,7 +139,8 @@ export interface PanelCallbacks {
 export class Panel {
   private state: ClientState;
   private cb: PanelCallbacks;
-  private tabs = document.getElementById("rooms")!;
+  private sessionButton = document.getElementById("session-current")!;
+  private sessionList = document.getElementById("session-list")!;
   private list = document.getElementById("agents")!;
   private detail = document.getElementById("detail")!;
   private showAll = document.getElementById("show-all") as HTMLInputElement;
@@ -212,29 +213,56 @@ export class Panel {
   }
 
   render(roomId: string | undefined, selected: string | undefined) {
-    this.renderTabs(roomId);
+    this.renderSessions(roomId);
     this.renderList(roomId, selected);
     if (selected?.startsWith("p:")) this.renderPerson(selected);
     else if (selected?.startsWith("t:")) this.renderTeam(selected.slice(2));
     else this.renderDetail(selected ? this.state.detailAgent(selected) : undefined);
   }
 
-  private renderTabs(current?: string) {
+  private renderSessions(current?: string) {
     const rooms = this.visibleRooms(current);
-    const nodes = rooms.map((r) => {
-      const busy = this.state.roomBusy(r.id);
-      const b = el("button", "tab" + (r.id === current ? " active" : "") + (busy ? " busy" : ""));
-      b.dataset.id = r.id;
-      if (r.id === current) b.setAttribute("aria-current", "true");
-      b.title = `${r.directory}\n${r.title}`;
-      // v2 session listings carry no title until the session gets one
-      const title = r.title !== "Session" ? r.title : new Date(r.createdAt).toLocaleString([], { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-      const agents = this.state.roomAgents(r.id).filter((a) => a.status !== "done").length;
-      b.append(el("span", "dot"), el("span", "proj", basename(r.directory) || "—"), el("span", "ttl", title), el("span", "count", String(agents)));
-      b.onclick = () => this.cb.selectRoom(r.id);
-      return b;
+    const active = (current ? this.state.rooms.get(current) : undefined) ?? rooms[0];
+    const button = this.sessionButton;
+    if (!active) {
+      button.replaceChildren(el("span", "s-title", t("noSessions")));
+      swap(this.sessionList, [el("div", "muted", t("noSessions"))]);
+      return;
+    }
+    const titleOf = (room: Room) => room.title !== "Session"
+      ? room.title
+      : new Date(room.createdAt).toLocaleString(localeTag(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+    const countOf = (room: Room) => this.state.roomAgents(room.id).filter((a) => a.status !== "done").length;
+    const dot = (room: Room) => el("span", "dot" + (this.state.roomBusy(room.id) ? " busy" : ""));
+
+    const chev = el("span", "chev", "▾");
+    chev.setAttribute("aria-hidden", "true");
+    button.title = `${active.directory}\n${active.title}`;
+    button.replaceChildren(
+      dot(active),
+      el("span", "s-proj", basename(active.directory) || "—"),
+      el("span", "s-title", titleOf(active)),
+      el("span", "s-count", String(countOf(active))),
+      chev,
+    );
+
+    const items = rooms.map((room) => {
+      const item = el("button", "session-item");
+      item.type = "button";
+      item.dataset.id = room.id;
+      item.setAttribute("role", "menuitemradio");
+      item.setAttribute("aria-checked", String(room.id === active.id));
+      item.title = `${room.directory}\n${room.title}`;
+      item.append(
+        dot(room),
+        el("span", "s-proj", basename(room.directory) || "—"),
+        el("span", "s-title", titleOf(room)),
+        el("span", "s-count", String(countOf(room))),
+      );
+      item.onclick = () => this.cb.selectRoom(room.id);
+      return item;
     });
-    swap(this.tabs, nodes.length ? nodes : [el("span", "muted", t("noSessions"))]);
+    swap(this.sessionList, items.length ? items : [el("div", "muted", t("noSessions"))]);
   }
 
   private renderList(roomId: string | undefined, selected?: string) {

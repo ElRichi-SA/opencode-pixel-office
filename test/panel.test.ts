@@ -394,3 +394,32 @@ test("without a question API, selections are inserted per question into the mess
   const ta = descendants(detail).find((n) => n.tag === "textarea") as any;
   assert.equal(ta.value, "¿Qué base de datos?: Postgres\n¿Qué framework?: Next.js");
 });
+
+test("the session switcher shows the current session and lists the others", async (t) => {
+  const elements = installDOM(t);
+  const now = Date.now();
+  const state = new ClientState();
+  state.load({
+    rooms: [
+      { id: "r1", title: "First room", directory: "/work/a", createdAt: now, updatedAt: now },
+      { id: "r2", title: "Second room", directory: "/work/b", createdAt: now, updatedAt: now },
+    ],
+    agents: [], now, history: [], historyTruncated: false,
+  });
+  let picked: string | undefined;
+  const panel = new Panel(state, {
+    selectRoom: (id) => { picked = id; }, select: () => {}, control: async () => {},
+    caps: () => ({ control: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [], search: () => "", filter: () => "all" as const,
+    transcript: () => undefined,
+  });
+  panel.render("r1", undefined);
+  const current = elements.get("session-current")!;
+  assert.match(current.textContent, /First room/);
+  assert.doesNotMatch(current.textContent, /Second room/);
+  const list = elements.get("session-list")!;
+  assert.equal(list.children.length, 2);
+  const second = list.children.find((node) => node.textContent.includes("Second room"))!;
+  assert.ok(second);
+  second.onclick!();
+  assert.equal(picked, "r2");
+});

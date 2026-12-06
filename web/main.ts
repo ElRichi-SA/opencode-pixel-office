@@ -73,9 +73,21 @@ contrastBtn.onclick = () => {
 };
 applyContrast();
 const roleBadge = $<HTMLElement>("role");
+const sessionBtn = $<HTMLButtonElement>("session-current");
+const sessionMenu = $<HTMLElement>("session-menu");
+const sessionSwitch = $<HTMLElement>("session-switch");
+const sessionOptions = $<HTMLElement>("session-options");
+const optsSlot = $<HTMLElement>("opts-slot");
+const opts = document.querySelector<HTMLElement>(".opts")!;
+const header = document.querySelector<HTMLElement>("header")!;
+const floorBtn = $<HTMLButtonElement>("floor");
+const floorLabel = $<HTMLElement>("floor-label");
+const mobileQuery = matchMedia("(max-width: 860px)");
+const isMobile = () => mobileQuery.matches;
 const attentionPanel = $<HTMLDetailsElement>("attention");
 attentionPanel.open = !matchMedia("(max-width: 860px)").matches;
 $<HTMLButtonElement>("attention-button").onclick = () => {
+  closeMenu();
   attentionPanel.open = true;
   attentionPanel.scrollIntoView({ block: "nearest", behavior: "smooth" });
   attentionPanel.querySelector("summary")?.focus();
@@ -214,11 +226,19 @@ pinBtn.onclick = () => {
   dirty = true;
 };
 
-buildingBtn.onclick = () => scene.setMode(scene.mode === "building" ? "office" : "building");
-scene.onModeChange = (mode) => buildingBtn.classList.toggle("active", mode === "building");
+buildingBtn.onclick = () => {
+  closeMenu();
+  scene.setMode(scene.mode === "building" ? "office" : "building");
+};
+floorBtn.onclick = () => scene.setMode(scene.mode === "building" ? "office" : "building");
+scene.onModeChange = (mode) => {
+  buildingBtn.classList.toggle("active", mode === "building");
+  floorBtn.setAttribute("aria-pressed", String(mode === "building"));
+};
 if (params.get("view") === "building") scene.setMode("building");
 
 function pickRoom(id: string) {
+  closeMenu();
   roomId = id;
   store.set("room", id);
   follow.checked = false;
@@ -252,9 +272,96 @@ const attention = new Attention(state, $("attention-list"), $("attention-count")
 scene.onSelect = select;
 scene.onPickRoom = pickRoom;
 
+function placeOptions() {
+  if (isMobile()) {
+    if (opts.parentElement !== sessionOptions) sessionOptions.append(opts);
+    sessionOptions.hidden = false;
+  } else {
+    if (opts.parentElement !== optsSlot) optsSlot.append(opts);
+    sessionOptions.hidden = true;
+    closeMenu();
+  }
+}
+
+function canOpenMenu() {
+  return isMobile() || panel.visibleRooms(roomId).length > 1;
+}
+
+function openMenu() {
+  if (!canOpenMenu()) return;
+  if (isMobile()) {
+    const top = Math.round(header.getBoundingClientRect().bottom + 6);
+    sessionMenu.style.setProperty("--menu-top", `${top}px`);
+  }
+  sessionMenu.hidden = false;
+  sessionBtn.setAttribute("aria-expanded", "true");
+  sessionMenu.querySelector<HTMLElement>(".session-item")?.focus();
+}
+
+function closeMenu() {
+  if (sessionMenu.hidden) return;
+  const hadFocus = sessionMenu.contains(document.activeElement);
+  sessionMenu.hidden = true;
+  sessionBtn.setAttribute("aria-expanded", "false");
+  if (hadFocus) sessionBtn.focus();
+}
+
+function syncSessionButton() {
+  const can = canOpenMenu();
+  sessionBtn.classList.toggle("no-menu", !can);
+  if (can) sessionBtn.setAttribute("aria-haspopup", "menu");
+  else sessionBtn.removeAttribute("aria-haspopup");
+  if (!can) closeMenu();
+}
+
+sessionBtn.onclick = (event) => {
+  event.stopPropagation();
+  if (!canOpenMenu()) return;
+  if (sessionMenu.hidden) openMenu();
+  else closeMenu();
+};
+
+document.addEventListener("click", (event) => {
+  if (!sessionSwitch.contains(event.target as Node)) closeMenu();
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !sessionMenu.hidden) {
+    event.stopImmediatePropagation();
+    closeMenu();
+  }
+});
+
+sessionMenu.addEventListener("keydown", (event) => {
+  const target = event.target as HTMLElement | null;
+  if (target?.closest("input, select, textarea, .opts")) return;
+  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+  const items = [...sessionMenu.querySelectorAll<HTMLElement>(".session-item")];
+  if (!items.length) return;
+  const index = items.indexOf(document.activeElement as HTMLElement);
+  let next = 0;
+  if (event.key === "End") next = items.length - 1;
+  else if (event.key === "ArrowDown") next = (index + 1) % items.length;
+  else if (event.key === "ArrowUp") next = (index - 1 + items.length) % items.length;
+  event.preventDefault();
+  items[next].focus();
+});
+
+mobileQuery.addEventListener?.("change", () => {
+  placeOptions();
+  closeMenu();
+});
+addEventListener("resize", () => {
+  if (isMobile()) closeMenu();
+});
+addEventListener("scroll", () => {
+  if (isMobile()) closeMenu();
+}, { passive: true });
+placeOptions();
+
 // Escape clears the selection unless the user is typing in the composer or a form field.
 document.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape" || !selected) return;
+  if (event.key !== "Escape" || !selected || !sessionMenu.hidden) return;
   const target = event.target as HTMLElement | null;
   const typing = target && (target.tagName === "TEXTAREA" || target.tagName === "INPUT" || target.isContentEditable);
   if (typing) return;
@@ -295,6 +402,13 @@ setInterval(() => {
   if (state.loaded) notices.update(state.agents.values(), state.observedNow());
   scene.syncNow();
   panel.render(roomId, selected);
+  syncSessionButton();
+  const floor = scene.floorInfo();
+  floorBtn.hidden = !floor;
+  if (floor) {
+    floorLabel.textContent = `${t("floorOf", { n: floor.index })} · ${floor.label}`;
+    floorBtn.title = t("building");
+  }
   attention.render();
   usage.render(state, roomId);
   if (timelineToggle.checked) timeline.render(roomId, selected);
