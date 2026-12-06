@@ -51,6 +51,16 @@ export class Controls {
       body: JSON.stringify(req),
     });
     // Never replay a control: a lost response does not imply it was not executed.
-    if (!res.ok) throw new Error((await res.text()) || res.statusText);
+    if (!res.ok) {
+      const text = await res.text();
+      let message = text || res.statusText;
+      try {
+        const data = JSON.parse(text);
+        if (data && typeof data.error === "string") message = data.error;
+      } catch {
+        // plain-text errors stay as they are
+      }
+      throw new Error(message.replace(/^Error:\s*/, ""));
+    }
   }
 }

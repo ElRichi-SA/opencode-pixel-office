@@ -3,6 +3,16 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- **Permissions from another opencode process.** Startup seeding no longer registers ownership of sessions a
+  process only saw in the session list, and a forwarded owner overrides a seeded route. Replies now reach the
+  process that holds the permission instead of failing with *Permission request not found*.
+- A vanished permission/question clears the stale ask instead of leaving the agent waiting forever, and JSON
+  control errors are shown without the nested `Error: Error:` prefix.
+
 ## [0.4.0] – 2026-12-05
 
 ### Added

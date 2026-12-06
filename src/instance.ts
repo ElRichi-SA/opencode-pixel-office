@@ -20,6 +20,8 @@ export class Instance {
   private flushTimer?: ReturnType<typeof setTimeout>;
   private lastListenTry = 0;
   private routes = new Map<string, Controller | Forwarder>();
+  /** routes registered only by startup seeding: they may be overridden by a forwarded owner */
+  private seeded = new Set<string>();
   /** most recent local controller: takes prompts that are addressed to an agent, not a session */
   private home?: Controller;
   private team: TeamAgent[] = [];
@@ -70,7 +72,11 @@ export class Instance {
           if (typeof route !== "function" && route.id === owner.id) this.routes.delete(id);
         }
         for (const id of sessions) {
-          if (typeof this.routes.get(id) !== "function") this.routes.set(id, owner);
+          const current = this.routes.get(id);
+          if (typeof current !== "function" || this.seeded.has(id)) {
+            this.routes.set(id, owner);
+            this.seeded.delete(id);
+          }
         }
       },
     });
@@ -127,26 +133,50 @@ export class Instance {
   }
 
   /** Events and their controller stay together, including snapshots and async lookups. */
-  addController(c: Controller): { ingest: Sink; dispose: () => void } {
+  addController(c: Controller): { ingest: Sink; seed: Sink; dispose: () => void } {
     let active = true;
     this.home = c;
+    const idOf = (ev: BusEvent): string | undefined => {
+      const p = ev?.properties ?? {};
+      const id = typeof ev?.type === "string" && ev.type.startsWith("session.") && p.info?.id
+        ? p.info.id : p.sessionID ?? p.part?.sessionID ?? p.info?.sessionID;
+      return typeof id === "string" ? id : undefined;
+    };
     return {
       ingest: (ev) => {
         if (!active || this.closed) return;
-        const p = ev?.properties ?? {};
-        const id = typeof ev?.type === "string" && ev.type.startsWith("session.") && p.info?.id
-          ? p.info.id : p.sessionID ?? p.part?.sessionID ?? p.info?.sessionID;
-        if (typeof id === "string") {
+        const id = idOf(ev);
+        if (id) {
           this.ownershipVersion++;
-          if (ev.type === "session.deleted") this.routes.delete(id);
-          else this.routes.set(id, c);
+          if (ev.type === "session.deleted") {
+            this.routes.delete(id);
+            this.seeded.delete(id);
+          } else {
+            this.routes.set(id, c);
+            this.seeded.delete(id);
+          }
+        }
+        this.ingest(ev);
+      },
+      seed: (ev) => {
+        if (!active || this.closed) return;
+        const id = idOf(ev);
+        // Startup seeding shows past sessions but must not claim ownership of another process's session.
+        if (id && !this.routes.has(id)) {
+          this.routes.set(id, c);
+          this.seeded.add(id);
         }
         this.ingest(ev);
       },
       dispose: () => {
         active = false;
         if (this.home === c) this.home = undefined;
-        for (const [id, route] of this.routes) if (route === c) this.routes.delete(id);
+        for (const [id, route] of this.routes) {
+          if (route === c) {
+            this.routes.delete(id);
+            this.seeded.delete(id);
+          }
+        }
         this.ownershipVersion++;
         // Send the updated ownership list even if there are no more events.
         this.schedule(0);
@@ -229,6 +259,7 @@ export class Instance {
     await this.hub?.close();
     this.hub = undefined;
     this.routes.clear();
+    this.seeded.clear();
     this.queue = [];
   }
 

@@ -142,3 +142,22 @@ test("agent-addressed prompts reach the local host without a session", async (t)
   assert.equal((await control(owner.port, followup)).status, 200);
   assert.deepEqual(calls[1], followup);
 });
+
+test("seeded sessions never steal ownership from the process that forwards live events", async (t) => {
+  const hub = instance(); t.after(() => hub.close()); await hub.start();
+  const follower = instance(hub.port); t.after(() => follower.close()); await follower.start();
+  assert.equal(follower.serving, false);
+
+  const local: ControlRequest[] = [];
+  const remote: ControlRequest[] = [];
+  const hubSource = hub.addController(async (req) => { local.push(req); });
+  hubSource.seed(session("s"));
+  const followerSource = follower.addController(async (req) => { remote.push(req); });
+  followerSource.seed(session("s"));
+  followerSource.ingest(session("s"));
+  await follower.flush();
+
+  assert.equal((await control(hub.port, stop("s"))).status, 200);
+  assert.deepEqual(remote, [stop("s")]);
+  assert.deepEqual(local, [], "the hub must prefer the forwarding owner over its startup seed");
+});

@@ -129,3 +129,34 @@ test("a host without question.reply reports the capability as unavailable", asyn
   assert.equal(res.status, 502);
   assert.match(res.body, /question\.reply|owner unavailable|not found/i);
 });
+
+test("a vanished permission clears the stale ask instead of leaving it waiting", async (t) => {
+  const options = await config(t);
+  const ctx = {
+    options,
+    event: {
+      subscribe: () => ({
+        async *[Symbol.asyncIterator]() {
+          yield { type: "session.created", data: { sessionID: "s" } };
+          yield { type: "permission.asked", data: { id: "per_1", sessionID: "s", permission: "shell", patterns: ["npm test"] } };
+        },
+      }),
+    },
+    session: { list: async () => [] },
+    permission: {
+      reply: async () => {
+        throw new Error("Permission request not found: per_1");
+      },
+    },
+  };
+  const dispose = await plugin.setup(ctx);
+  t.after(dispose);
+  const res = await control(options.port, { action: "permission", sessionID: "s", requestID: "per_1", decision: "once" }, options.token);
+  assert.equal(res.status, 502);
+  assert.match(res.body, /not found/i);
+  const state = JSON.parse((await http(options.port, "/api/state", { headers: { authorization: `Bearer ${options.token}` } })).body);
+  const agent = state.agents.find((a: any) => a.id === "s");
+  assert.ok(agent);
+  assert.equal(agent.waiting, false, "the stale ask is cleared after the host says it is gone");
+  assert.equal(agent.ask, undefined);
+});

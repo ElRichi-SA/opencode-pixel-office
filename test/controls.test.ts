@@ -69,3 +69,13 @@ test("unavailable capabilities disable controls without sending a POST", async (
   await assert.rejects(controls.send({ action: "interrupt", sessionID: "s" }), /unreachable/);
   assert.deepEqual(urls, ["api/caps"]); assert.equal(controls.caps.control, false);
 });
+
+test("JSON control errors are shown without the nested Error prefix", async () => {
+  const controls = new Controls(async (url) => url === "api/caps"
+    ? Response.json({ control: true, nonce: "n" })
+    : Response.json({ ok: false, error: "Error: Permission request not found: per_1" }, { status: 502 }));
+  await assert.rejects(
+    controls.send({ action: "permission", sessionID: "s", requestID: "per_1", decision: "once" }),
+    (err: unknown) => err instanceof Error && err.message === "Permission request not found: per_1",
+  );
+});

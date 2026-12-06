@@ -69,6 +69,7 @@ const server: Plugin = async (input, options) => {
   if (!inst) return {};
   const c = client as any;
   inst.setQuestionControl(typeof c.question?.reply === "function");
+  let notify: Sink | undefined;
   const source = inst.addController(async (req) => {
     if (req.action === "interrupt") {
       checkControlResult(await c.session.abort({ path: { id: req.sessionID }, throwOnError: true }));
@@ -80,10 +81,15 @@ const server: Plugin = async (input, options) => {
       }
     } else if (req.action === "question") {
       if (typeof c.question?.reply !== "function") throw new Error("question.reply is not available in this opencode version; answer in the terminal");
-      if (req.decision === "reject") {
-        if (typeof c.question.reject === "function") checkControlResult(await c.question.reject({ sessionID: req.sessionID, requestID: req.requestID }));
-      } else {
-        checkControlResult(await c.question.reply({ sessionID: req.sessionID, requestID: req.requestID, answers: req.answers ?? [] }));
+      try {
+        if (req.decision === "reject") {
+          if (typeof c.question.reject === "function") checkControlResult(await c.question.reject({ sessionID: req.sessionID, requestID: req.requestID }));
+        } else {
+          checkControlResult(await c.question.reply({ sessionID: req.sessionID, requestID: req.requestID, answers: req.answers ?? [] }));
+        }
+      } catch (err) {
+        if (/not ?found/i.test(String(err))) notify?.({ type: "question.replied", properties: { sessionID: req.sessionID } });
+        throw err;
       }
     } else if (req.action === "prompt") {
       let id = req.sessionID;
@@ -101,12 +107,18 @@ const server: Plugin = async (input, options) => {
         }),
       ).catch((err: unknown) => log("warn", `prompt failed: ${String(err)}`));
     } else if (typeof c.permission?.reply === "function") {
-      checkControlResult(await c.permission.reply({ sessionID: req.sessionID, requestID: req.requestID, reply: req.decision }, { throwOnError: true }));
+      try {
+        checkControlResult(await c.permission.reply({ sessionID: req.sessionID, requestID: req.requestID, reply: req.decision }, { throwOnError: true }));
+      } catch (err) {
+        if (/not ?found/i.test(String(err))) notify?.({ type: "permission.replied", properties: { sessionID: req.sessionID } });
+        throw err;
+      }
     } else {
       checkControlResult(await c.postSessionIdPermissionsPermissionId({ path: { id: req.sessionID, permissionID: req.requestID }, body: { response: req.decision }, throwOnError: true }));
     }
   });
-  void inst.seed(client, source.ingest);
+  notify = source.ingest;
+  void inst.seed(client, source.seed);
   void loadTeamV1(client, inst);
   return {
     event: async ({ event }) => {
@@ -130,6 +142,7 @@ const setup = async (ctx: any): Promise<() => Promise<void>> => {
 
   const mapper = new V2Mapper();
   const disposers: (() => unknown)[] = [];
+  let notify: Sink | undefined;
   const source = inst.addController(async (req) => {
     if (req.action === "interrupt") {
       if (typeof ctx.session?.interrupt !== "function") throw new Error("session.interrupt is not available");
@@ -144,10 +157,15 @@ const setup = async (ctx: any): Promise<() => Promise<void>> => {
       }
     } else if (req.action === "question") {
       if (typeof ctx.question?.reply !== "function") throw new Error("question.reply is not available in this opencode version; answer in the terminal");
-      if (req.decision === "reject") {
-        if (typeof ctx.question.reject === "function") checkControlResult(await ctx.question.reject({ sessionID: req.sessionID, requestID: req.requestID }));
-      } else {
-        checkControlResult(await ctx.question.reply({ sessionID: req.sessionID, requestID: req.requestID, answers: req.answers ?? [] }));
+      try {
+        if (req.decision === "reject") {
+          if (typeof ctx.question.reject === "function") checkControlResult(await ctx.question.reject({ sessionID: req.sessionID, requestID: req.requestID }));
+        } else {
+          checkControlResult(await ctx.question.reply({ sessionID: req.sessionID, requestID: req.requestID, answers: req.answers ?? [] }));
+        }
+      } catch (err) {
+        if (/not ?found/i.test(String(err))) notify?.({ type: "question.replied", properties: { sessionID: req.sessionID } });
+        throw err;
       }
     } else if (req.action === "prompt") {
       if (typeof ctx.session?.prompt !== "function") throw new Error("session.prompt is not available");
@@ -161,9 +179,15 @@ const setup = async (ctx: any): Promise<() => Promise<void>> => {
         .catch((err: unknown) => log("warn", `prompt failed: ${String(err)}`));
     } else {
       if (typeof ctx.permission?.reply !== "function") throw new Error("permission.reply is not available");
-      checkControlResult(await ctx.permission.reply({ sessionID: req.sessionID, requestID: req.requestID, decision: req.decision }));
+      try {
+        checkControlResult(await ctx.permission.reply({ sessionID: req.sessionID, requestID: req.requestID, decision: req.decision }));
+      } catch (err) {
+        if (/not ?found/i.test(String(err))) notify?.({ type: "permission.replied", properties: { sessionID: req.sessionID } });
+        throw err;
+      }
     }
   });
+  notify = source.ingest;
   disposers.push(source.dispose);
 
   for (const phase of ["before", "after"] as const) {
@@ -219,7 +243,7 @@ const setup = async (ctx: any): Promise<() => Promise<void>> => {
     }
   })();
 
-  void seedV2(ctx, source.ingest);
+  void seedV2(ctx, source.seed);
   void loadTeamV2(ctx, inst);
 
   return async () => {
