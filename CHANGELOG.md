@@ -3,6 +3,25 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Complete question prompts.** `question.asked` now keeps every question, its header, `multiple`/`custom` flags
+  and every option description. The panel renders each option once with its description, shows all questions, and
+  keeps **Send answers** disabled until every question is answered; answers are sent in question order. Hosts
+  without `question.reply` keep the copy-to-terminal fallback. Limits: 10 questions, 12 options, 300-char
+  descriptions.
+
+### Fixed
+
+- An archived history entry is unarchived when a timestamped live session event arrives, and persisted history now
+  ignores records whose id is not an opencode session (`ses_…`), keeping test data out of the real file.
+
+### Changed
+
+- The test suite now covers 110 unit cases and 8 Playwright E2E checks.
+
 ## [0.4.2] – 2026-12-05
 
 ### Fixed

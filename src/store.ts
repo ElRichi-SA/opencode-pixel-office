@@ -1,7 +1,7 @@
 // Pure state reducer: opencode bus events in, UI diff ops out.
 // Must never throw — it runs inside opencode's event hook.
 
-import type { ActivityInterval, ActivityRecord, ActivityState, Agent, AgentStatus, Ask, FeedEntry, FeedKind, Op, Room, Snapshot, StoredActivity, ToolState, Transcript, TranscriptEntry } from "./types.ts";
+import type { ActivityInterval, ActivityRecord, ActivityState, Agent, AgentStatus, Ask, AskQuestion, FeedEntry, FeedKind, Op, Room, Snapshot, StoredActivity, ToolState, Transcript, TranscriptEntry } from "./types.ts";
 
 const FEED_MAX = 200;
 const SNAPSHOT_FEED = 60;
@@ -203,12 +203,32 @@ export class Store {
         }
         case "question.asked": {
           if (!p.sessionID) break;
-          const q = Array.isArray(p.questions) ? p.questions[0] : undefined;
-          const title = String(p.title ?? q?.question ?? q?.header ?? "question");
-          const raw = p.options ?? q?.options;
-          const options = Array.isArray(raw) ? raw.map((o: any) => String(o?.label ?? o)).filter(Boolean).slice(0, 8) : undefined;
-          const multiple = p.multiple === true || q?.multiple === true;
-          this.setWaiting(p.sessionID, true, title, ops, { kind: "question", id: str(p.id) ?? str(p.requestID), title, options, multiple });
+          const questions: AskQuestion[] = (Array.isArray(p.questions) ? p.questions : []).slice(0, 10).map((q: any) => ({
+            question: String(q?.question ?? q?.title ?? q?.header ?? "Question").slice(0, 300),
+            header: q?.header ? String(q.header).slice(0, 60) : undefined,
+            options: (Array.isArray(q?.options) ? q.options : []).slice(0, 12).map((o: any) => {
+              if (typeof o === "string") return { label: o.slice(0, 120) };
+              const label = String(o?.label ?? o?.value ?? "").slice(0, 120);
+              const description = o?.description ? String(o.description).slice(0, 300) : undefined;
+              return { label, description };
+            }).filter((o: { label: string }) => !!o.label),
+            multiple: q?.multiple === true,
+            custom: q?.custom === true,
+          }));
+          const first = questions[0];
+          const title = String(p.title ?? first?.question ?? "question");
+          const raw = p.options ?? first?.options;
+          const options = Array.isArray(raw) ? raw.map((o: any) => String(o?.label ?? o)).filter(Boolean).slice(0, 12) : undefined;
+          const multiple = p.multiple === true || first?.multiple === true;
+          if (!questions.length && options?.length) questions.push({ question: title, options: options.map((label) => ({ label })), multiple });
+          this.setWaiting(p.sessionID, true, title, ops, {
+            kind: "question",
+            id: str(p.id) ?? str(p.requestID),
+            title,
+            options,
+            multiple,
+            questions: questions.length ? questions : undefined,
+          });
           break;
         }
         case "permission.replied":
@@ -378,6 +398,19 @@ export class Store {
       }
       a.parentId = parentId;
       a.roomId = roomId;
+      // a created event or a timestamped update means the session is live again; a bare metadata
+      // update (e.g. a late parent link) must not resurrect an archived canvas agent
+      if (e.archived && (created || info.time?.updated !== undefined || info.time?.created !== undefined)) {
+        e.archived = false;
+        a.status = "idle";
+        a.waiting = false;
+        a.ask = undefined;
+        a.doneAt = undefined;
+        a.completedAt = undefined;
+        a.outcome = undefined;
+        a.failure = undefined;
+        e.historyDirty = true;
+      }
     }
 
     // re-home anything that lived in this session's placeholder room

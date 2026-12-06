@@ -252,3 +252,20 @@ test("importing the same history twice does not duplicate intervals", () => {
   restored.importHistory(exported, 1_000_000 + 6000);
   assert.equal(restored.snapshot().history[0].intervals.length, exported[0].intervals.length);
 });
+
+test("a live session event unarchives an imported history record", () => {
+  const restored = new Store(() => 2_000_000);
+  restored.importHistory([{
+    id: "ses_x", name: "orchestrator", title: "Old task", roomId: "ses_x",
+    roomTitle: "Old task", roomDirectory: "/work", firstObservedAt: 1_000_000,
+    intervals: [{ state: "working", start: 1_100_000, end: 1_200_000 }],
+    outcome: "completed", archived: true, updatedAt: 1_200_000,
+  }], 2_000_000);
+  assert.equal(restored.snapshot().agents.length, 0);
+  restored.apply({ type: "session.created", properties: { info: { id: "ses_x", title: "Live again" } } });
+  const agent = restored.agent("ses_x");
+  assert.ok(agent);
+  assert.equal(agent.status, "idle");
+  assert.equal(agent.title, "Live again");
+  assert.equal(restored.snapshot().agents.length, 1);
+});

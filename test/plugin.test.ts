@@ -14,7 +14,7 @@ async function config(t: TestContext) {
   const before = names.map((key) => process.env[key]);
   for (const key of names) delete process.env[key];
   t.after(() => names.forEach((key, i) => { if (before[i] === undefined) delete process.env[key]; else process.env[key] = before[i]; }));
-  return { port, host: "127.0.0.1", token: "regression-token", debug: false };
+  return { port, host: "127.0.0.1", token: "regression-token", debug: false, persistHistory: false };
 }
 
 test("v1 SDK HTTP errors reach the UI for both interrupt and permission replies", async (t) => {
@@ -151,6 +151,12 @@ test("a vanished permission clears the stale ask instead of leaving it waiting",
   };
   const dispose = await plugin.setup(ctx);
   t.after(dispose);
+  // let the event stream deliver the ask before clicking
+  for (let i = 0; i < 20; i++) {
+    const state = JSON.parse((await http(options.port, "/api/state", { headers: { authorization: `Bearer ${options.token}` } })).body);
+    if (state.agents.find((a: any) => a.id === "s")?.waiting) break;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
   const res = await control(options.port, { action: "permission", sessionID: "s", requestID: "per_1", decision: "once" }, options.token);
   assert.equal(res.status, 502);
   assert.match(res.body, /not found/i);

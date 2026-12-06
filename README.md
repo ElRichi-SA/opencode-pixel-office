@@ -57,6 +57,7 @@ has nothing to do takes a break in the lounge.
 | 💬 **Send orders from the office** | Type a follow-up for any running agent, or start one of the configured agents that has no session yet – the whole team is listed up front. |
 | 📜 **Full conversations** | Read the complete final answer of the orchestrator and every subagent, plus your own prompts, right in the panel – no more switching to opencode to see the rest. |
 | 🔔 **Alerts** | Browser notifications for approvals, questions and failures (and stuck agents), plus a pending-count tab title. Optional chime; one click to enable. |
+| ❓ **Full questions** | Every question, option and description is shown once; answers are sent in order and **Send answers** stays disabled until every question is answered. Hosts without a question API offer copy actions. |
 | 📥 **Queued orders & control log** | See the prompts the host has accepted but not delivered, stop a run and send the next order in one click, approve all pending permissions, and inspect every control the UI sent. |
 | 📊 **Usage & budget** | Tokens and cost for the current room and all rooms, with an optional USD budget warning. |
 | 🔎 **Search, filters & pins** | Search rooms and agents, filter by waiting/failed/busy, and pin a room so *Follow* stays on it. |
@@ -94,6 +95,10 @@ Version `0.4.2` focuses on opencode **2.4.x** (the V2 plugin host), whose event 
   without a reload.
 - **The demo answers orders.** `scripts/mock.ts` now creates or continues a session when you send an order, instead
   of reporting an interrupt error.
+- **Full question prompts.** The mapper/store now keep every `QuestionOption.description`, every question in
+  `questions[]`, `multiple` and `custom`; the panel renders each option once, shows all questions and descriptions,
+  and blocks **Send answers** until every question has a selection. Answers are sent in question order; hosts
+  without `question.reply` get copy buttons for the terminal.
 - **Approvals across opencode processes.** A process that only saw a session in the startup listing no longer claims
   its control route; the process that forwards live events takes ownership, so a permission reply reaches the host
   that holds the request. A *Permission request not found* answer clears the stale ask instead of leaving the agent
@@ -115,8 +120,8 @@ Version `0.4.2` focuses on opencode **2.4.x** (the V2 plugin host), whose event 
 - **Tests.** `npm test` now covers the V2 question/permission shapes, agent prompts and routing, the hardened JSON
   endpoints, the team snapshot, both composer paths, the conversation cache/API, notifications, agent styles,
   the order queue, batch approvals, the control log, the rate limit, viewer roles, usage, filters, session
-  actions, i18n, metrics, persisted history and multi-process control routing: **108 unit tests**, plus
-  **7 Playwright E2E** checks (approvals, queue, conversations,
+  actions, i18n, metrics, persisted history, multi-process control routing and the full question UI:
+  **110 unit tests**, plus **8 Playwright E2E** checks (approvals, queue, conversations,
   viewer, mobile, high contrast, Spanish UI and a visual baseline).
 - **Full conversations.** The agent panel shows every user prompt and the complete replies under
   *Conversation* (`GET /api/transcript`), with the final answer marked. The live snapshot stays small and the store
@@ -377,9 +382,10 @@ The file is mode `600`, keeps up to 7 days / 10 MB, and persistence can be disab
   for that agent before prompting it.
 - Orders are fire-and-forget: the button reports *order sent* as soon as the host accepts it, and the answer shows
   up in the room like any other run. Failed sends are shown inline.
-- **Questions:** when the opencode host exposes a question API, answer with the option buttons (single or
-  multi-select) or send *Reject*. On versions without it, the panel offers copy buttons for the options and asks
-  you to answer in the terminal.
+- **Questions:** all questions are shown, each with its options and descriptions. Pick one (or several when the
+  question allows it) for every question; **Send answers** stays disabled until all have an answer and sends them in
+  order. On hosts without a question API the options have copy buttons for the terminal, and *Reject* is still
+  available when the host supports replies.
 - **Queued orders:** prompts the host accepted while the agent was busy appear under *Queued orders* with their
   delivery mode (`steer`/`queue`) until the host delivers them. **Stop & send** interrupts the current run and
   sends the composed order. Cancelling a queued prompt is not exposed by the plugin API.
@@ -582,9 +588,9 @@ of prompts and commands – so this is off by default, the file is readable by y
 
 ## 🚧 Limitations
 
-- **Questions** (an agent asking you to pick an option) can be answered from the panel when the opencode host
-  exposes a question API. The current 2.4.x plugin API does not, so the panel shows copy buttons and the request
-  stays in the terminal.
+- **Questions** (an agent asking you to pick one or more options) are fully displayed, including every question and
+  option description. Answering from the panel needs the opencode host's question API; the current 2.4.x plugin API
+  does not expose it, so the panel offers copy buttons and the request stays in the terminal.
 - **Activity history** survives restarts (metadata only, 2-hour timeline window); conversations, queues and the
   control log are still in memory and are lost on restart.
 - **Queued prompts** are listed but cannot be cancelled from the panel: the plugin host exposes no cancel API.

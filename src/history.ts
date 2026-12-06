@@ -29,7 +29,7 @@ function cleanInterval(v: any, now: number): ActivityInterval | undefined {
 }
 
 export function cleanRecord(raw: any, now = Date.now()): StoredActivity | undefined {
-  if (!raw || typeof raw.id !== "string" || !raw.id) return;
+  if (!raw || typeof raw.id !== "string" || !raw.id.startsWith("ses_") || raw.id.length > 128) return;
   const intervals = Array.isArray(raw.intervals)
     ? raw.intervals.map((i: unknown) => cleanInterval(i, now)).filter((i: ActivityInterval | undefined): i is ActivityInterval => !!i).slice(-MAX_INTERVALS)
     : [];

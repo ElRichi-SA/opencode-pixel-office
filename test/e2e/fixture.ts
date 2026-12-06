@@ -60,6 +60,31 @@ for (const [id, agent, ask] of [
   events("permission.asked", { sessionID: id, id: ask, permission: "bash", patterns: ["npm test"] });
 }
 
+session("ses_question", "QA questions", "qa-tester", "ses_room");
+events("session.status", { sessionID: "ses_question", status: { type: "busy" } });
+events("question.asked", {
+  sessionID: "ses_question",
+  id: "q-e2e",
+  questions: [
+    {
+      question: "¿Qué base de datos?",
+      header: "DB",
+      options: [
+        { label: "Postgres", description: "Relacional y potente" },
+        { label: "SQLite", description: "Archivo local" },
+      ],
+    },
+    {
+      question: "¿Qué framework?",
+      header: "Framework",
+      options: [
+        { label: "Next.js", description: "React con SSR" },
+        { label: "Vite", description: "SPA ligera" },
+      ],
+    },
+  ],
+});
+
 session("ses_frontend", "frontend-dev", "frontend-dev", "ses_room");
 events("session.status", { sessionID: "ses_frontend", status: { type: "error" } });
 events("session.error", { sessionID: "ses_frontend", error: { message: "build failed E2E" } });
@@ -74,14 +99,17 @@ hub.setTeam([
   { name: "backend-dev", description: "Backend", mode: "subagent" },
   { name: "frontend-dev", description: "Frontend", mode: "subagent" },
   { name: "code-reviewer", description: "Reviewer", mode: "subagent" },
+  { name: "qa-tester", description: "QA", mode: "subagent" },
 ]);
 hub.setStyles({
   "jefe-oficina": { zone: "boss", label: "Jefe", shirt: "#3b5bdb", acc: "crown", accColor: "#ffd43b" },
   "backend-dev": { zone: "workbench", label: "Backend", shirt: "#68a063", acc: "hardhat" },
   "frontend-dev": { zone: "studio", label: "Frontend", shirt: "#ff6b9d", acc: "beret" },
   "code-reviewer": { zone: "review", label: "Reviewer", shirt: "#9b59b6", acc: "visor" },
+  "qa-tester": { zone: "library", label: "QA", shirt: "#f59f00", acc: "headset" },
 });
 hub.setBudget(1);
+hub.setQuestionControl(true);
 
 await hub.listen();
 console.log(`e2e fixture http://127.0.0.1:${port}/`);

@@ -200,19 +200,29 @@ export class V2Mapper {
       case "question.asked":
       case "question.v2.asked": {
         if (!sid) return out;
-        // one ask per event: the panel only renders the first question
-        const q = Array.isArray(p.questions) ? p.questions[0] : undefined;
-        const options = Array.isArray(q?.options)
-          ? q.options.map((o: any) => str(o?.label) ?? str(o?.value) ?? String(o)).filter(Boolean).slice(0, 8)
-          : undefined;
+        const questions = (Array.isArray(p.questions) ? p.questions : []).slice(0, 10).map((q: any) => {
+          const options = (Array.isArray(q?.options) ? q.options : []).slice(0, 12).map((o: any) => ({
+            label: (str(o?.label) ?? str(o?.value) ?? String(o ?? "")).slice(0, 120),
+            description: str(o?.description)?.slice(0, 300),
+          })).filter((o: { label: string }) => !!o.label);
+          return {
+            question: (str(q?.question) ?? str(q?.header) ?? "Question").slice(0, 300),
+            header: str(q?.header)?.slice(0, 60),
+            options,
+            multiple: q?.multiple === true,
+            custom: q?.custom === true,
+          };
+        });
+        const first: any = questions[0];
         out.push({
           type: "question.asked",
           properties: {
             sessionID: sid,
             id: str(p.id) ?? str(p.requestID),
-            title: str(q?.question) ?? str(q?.header) ?? str(p.title) ?? "Question",
-            options,
-            multiple: q?.multiple === true,
+            title: first?.question ?? str(p.title) ?? "Question",
+            questions,
+            options: first?.options?.map((o: { label: string }) => o.label),
+            multiple: first?.multiple === true,
           },
         });
         return out;
@@ -228,7 +238,16 @@ export class V2Mapper {
           const field = p.form?.fields?.[0];
           const title = str(field?.description) ?? str(field?.title) ?? str(p.form?.title) ?? str(p.title) ?? "Question";
           const options = Array.isArray(field?.options) ? field.options.map((o: any) => str(o?.label) ?? str(o?.value) ?? String(o)) : undefined;
-          out.push({ type: "question.asked", properties: { sessionID: sid, id: str(p.form?.id) ?? str(p.id), title, options } });
+          out.push({
+            type: "question.asked",
+            properties: {
+              sessionID: sid,
+              id: str(p.form?.id) ?? str(p.id),
+              title,
+              options,
+              questions: [{ question: title, options: (options ?? []).map((label: string) => ({ label })) }],
+            },
+          });
         }
         return out;
       case "form.replied":

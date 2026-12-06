@@ -160,7 +160,12 @@ test("questions can be answered from the panel when the host supports it", async
   panel.render("s", "s");
   const detail = elements.get("detail")!;
   assert.match(detail.textContent, /Which DB\?/);
+  assert.equal((detail.find("Send answers") as any).disabled, true, "send is blocked before choosing");
   detail.find("Postgres")!.onclick!();
+  panel.render("s", "s");
+  const send = detail.find("Send answers")!;
+  assert.equal((send as any).disabled, false);
+  send.onclick!();
   await Promise.resolve();
   await Promise.resolve();
   assert.deepEqual(requests[0], { action: "question", sessionID: "s", requestID: "q1", answers: [["Postgres"]] });
@@ -185,6 +190,7 @@ test("multi-select questions collect answers and fall back to copying without th
   detail.find("A")!.onclick!();
   detail.find("B")!.onclick!();
   assert.ok(touched >= 2, "toggling redraws the selection");
+  panel.render("s", "s");
   detail.find("Send answers")!.onclick!();
   await Promise.resolve();
   await Promise.resolve();
@@ -202,7 +208,9 @@ test("multi-select questions collect answers and fall back to copying without th
   const detail2 = elements.get("detail")!;
   assert.equal(detail2.find("Send answers"), undefined);
   assert.match(detail2.textContent, /no question API/);
-  assert.ok(detail2.find("A"), "options remain visible for copying");
+  assert.match(detail2.textContent, /A/);
+  assert.match(detail2.textContent, /B/);
+  assert.ok(descendants(detail2).some((n) => n.className.includes("chip copy")), "options remain visible for copying");
 });
 
 test("queued orders are listed and Stop & send interrupts before prompting", async (t) => {
@@ -302,4 +310,48 @@ test("search and status filters narrow agents and rooms", async (t) => {
   panel.render("r", undefined);
   assert.match(elements.get("agents")!.textContent, /No matching assignments/);
   assert.equal(panel.visibleRooms("r").length, 0);
+});
+
+test("all questions and descriptions render once, and answers are sent in order", async (t) => {
+  const elements = installDOM(t);
+  const store = new Store();
+  store.apply({ type: "session.created", properties: { info: { id: "s", title: "Questions" } } });
+  store.apply({
+    type: "question.asked",
+    properties: {
+      sessionID: "s",
+      id: "q3",
+      questions: [
+        { question: "¿Qué base de datos?", header: "DB", options: [{ label: "Postgres", description: "Relacional" }, { label: "SQLite", description: "Local" }] },
+        { question: "¿Qué framework?", header: "Framework", options: [{ label: "Next.js", description: "SSR" }, { label: "Vite", description: "SPA" }] },
+      ],
+    },
+  });
+  const state = new ClientState();
+  state.load(store.snapshot());
+  const requests: ControlRequest[] = [];
+  const panel = new Panel(state, {
+    selectRoom: () => {}, select: () => {}, control: async (req) => { requests.push(req); },
+    caps: () => ({ control: true, question: true }), workerName: () => undefined, personInfo: () => undefined, roster: () => [], search: () => "", filter: () => "all" as const,
+    transcript: () => undefined,
+  });
+  panel.render("s", "s");
+  const detail = elements.get("detail")!;
+  assert.match(detail.textContent, /¿Qué base de datos\?/);
+  assert.match(detail.textContent, /¿Qué framework\?/);
+  for (const description of ["Relacional", "Local", "SSR", "SPA"]) assert.match(detail.textContent, new RegExp(description));
+  assert.equal((detail.textContent.match(/Postgres/g) || []).length, 1, "each option is rendered once");
+  assert.equal((detail.textContent.match(/Next\.js/g) || []).length, 1);
+  assert.equal((detail.find("Send answers") as any).disabled, true);
+
+  const card = (text: string) => descendants(detail).find((n) => n.tag === "button" && n.className.includes("opt-card") && n.textContent.startsWith(text));
+  card("Postgres")!.onclick!();
+  card("Next.js")!.onclick!();
+  panel.render("s", "s");
+  const send = detail.find("Send answers")!;
+  assert.equal((send as any).disabled, false);
+  send.onclick!();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(requests[0], { action: "question", sessionID: "s", requestID: "q3", answers: [["Postgres"], ["Next.js"]] });
 });

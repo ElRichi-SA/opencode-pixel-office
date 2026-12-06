@@ -54,15 +54,31 @@ export interface AuditEntry {
   ip?: string;
 }
 
+export interface AskOption {
+  label: string;
+  description?: string;
+}
+
+export interface AskQuestion {
+  question: string;
+  header?: string;
+  options: AskOption[];
+  multiple?: boolean;
+  custom?: boolean;
+}
+
 /** an open permission request or question the agent is blocked on */
 export interface Ask {
   kind: "permission" | "question";
   id?: string;
   title: string;
   detail?: string;
+  /** legacy/compact labels (first question), kept for older hosts and events */
   options?: string[];
-  /** the question accepts more than one label */
+  /** the first question accepts more than one label */
   multiple?: boolean;
+  /** full question payload with descriptions and every question */
+  questions?: AskQuestion[];
 }
 
 export interface Agent {

@@ -48,6 +48,24 @@ test("approve all answers both pending permissions and audit records them", asyn
   await expect(page.locator("#audit-list")).toContainText("once");
 });
 
+test("all questions render once with descriptions and send waits for every answer", async ({ page }) => {
+  await page.goto("/?token=ctl");
+  await page.locator("button.agent", { hasText: "qa-tester" }).click();
+  const detail = page.locator("#detail");
+  await expect(detail.getByText("¿Qué base de datos?", { exact: true })).toBeVisible();
+  await expect(detail.getByText("¿Qué framework?", { exact: true })).toBeVisible();
+  await expect(detail.getByText("Relacional y potente", { exact: true })).toBeVisible();
+  await expect(detail.getByText("React con SSR", { exact: true })).toBeVisible();
+  const send = detail.getByRole("button", { name: "Send answers" });
+  await expect(send).toBeDisabled();
+  await detail.getByRole("button", { name: /Postgres/ }).click();
+  await expect(send).toBeDisabled();
+  await detail.getByRole("button", { name: /Next\.js/ }).click();
+  await expect(send).toBeEnabled();
+  await send.click();
+  await expect(detail.getByText("¿Qué base de datos?", { exact: true })).toHaveCount(0);
+});
+
 test("queue, Stop & send and full conversations without leaving the office", async ({ page }) => {
   await page.goto("/?token=ctl");
 

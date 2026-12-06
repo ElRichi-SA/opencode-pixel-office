@@ -44,8 +44,9 @@ Estimates use S ≤ 2 days, M 3–5 days, L 5–10 days (one developer, includin
 > *Conversation* section — and V2 user prompts (`session.inbox.enqueued` / `session.next.prompted`). A2 (configured
 > agents at real desks), A4 (browser alerts + title badge) and A5 (keyboard, ARIA, reduced motion and mobile pass)
 > are done. A1 is partly done: the control, capability, option buttons and copy fallback ship, while an upstream
-> `question.reply` is still needed for real answers. The base conversation renders plain text; A7 adds formatting
-> and copy actions. B1 ships the queue view, Stop & send and batch approvals; cancelling a queued item waits for a
+> `question.reply` is still needed for real answers, but the question UI now shows every question, option and
+> description once, with answers sent in order and send blocked until all are answered. The base conversation
+> renders plain text; A7 adds formatting and copy actions. B1 ships the queue view, Stop & send and batch approvals; cancelling a queued item waits for a
 > host API. B2 ships the rate limit, the control log and batch approvals; per-project auto-approve policies remain.
 > B3 (usage + budget), B5 (viewer token) and B6 (search/filter/pin) are done. B4 ships rename and delete; the host
 > exposes no archive API yet. C2 (CI + releases) and C3 (E2E + visual baseline) are done.

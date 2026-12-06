@@ -1,6 +1,6 @@
 // DOM side panel + room tabs. Everything goes through textContent (no innerHTML with data).
 
-import type { Agent, Ask, ControlRequest, FeedEntry, Room } from "../src/types.ts";
+import type { Agent, Ask, AskQuestion, ControlRequest, FeedEntry, Room } from "../src/types.ts";
 import { lookOf, roleOf, STATUS_COLOR } from "./roles.ts";
 import { localeTag, t, type MessageKey } from "./i18n.ts";
 import type { PersonInfo } from "./scene.ts";
@@ -699,12 +699,10 @@ export class Panel {
     box.dataset.requestId = ask.id ?? "";
     const h = el("div", "ask-head");
     h.append(img(iconURL("question"), "ico"), el("strong", "", t(ask.kind === "permission" ? "approvalNeeded" : "question")));
-    box.append(h, el("div", "ask-title", ask.title));
-    if (ask.detail) box.append(el("code", "ask-detail", ask.detail));
-    if (ask.options?.length) {
-      const opts = el("div", "ask-opts");
-      for (const o of ask.options) opts.append(el("span", "opt", o));
-      box.append(opts);
+    box.append(h);
+    if (ask.kind !== "question") {
+      box.append(el("div", "ask-title", ask.title));
+      if (ask.detail) box.append(el("code", "ask-detail", ask.detail));
     }
     const caps = this.cb.caps();
     const feedback = this.actions.get(a.id);
@@ -718,51 +716,7 @@ export class Panel {
       btns.append(mk(t("allowOnce"), "once", "ok"), mk(t("alwaysAllow"), "always", "ok2"), mk(t("reject"), "reject", "no"));
       box.append(btns);
     } else if (ask.kind === "question") {
-      if (caps.question && ask.id && ask.options?.length) {
-        const selected = this.answers.get(a.id + ":" + ask.id) ?? new Set<string>();
-        this.answers.set(a.id + ":" + ask.id, selected);
-        const btns = el("div", "ask-btns");
-        for (const option of ask.options) {
-          if (ask.multiple) {
-            const b = el("button", "btn opt-btn" + (selected.has(option) ? " sel" : ""), option);
-            b.onclick = () => {
-              if (selected.has(option)) selected.delete(option);
-              else selected.add(option);
-              this.cb.touch?.();
-            };
-            btns.append(b);
-          } else {
-            const b = el("button", "btn ok", option);
-            b.onclick = () => this.run(a.id, { action: "question", sessionID: a.id, requestID: ask.id!, answers: [[option]] }, t("answerSent"));
-            btns.append(b);
-          }
-        }
-        if (ask.multiple) {
-          const send = el("button", "btn ok2", t("sendAnswers"));
-          send.onclick = () => this.run(a.id, { action: "question", sessionID: a.id, requestID: ask.id!, answers: [[...selected]] }, t("answerSent"));
-          btns.append(send);
-        }
-        const reject = el("button", "btn no", t("reject"));
-        reject.onclick = () => this.run(a.id, { action: "question", sessionID: a.id, requestID: ask.id!, decision: "reject" }, t("rejected"));
-        btns.append(reject);
-        box.append(btns);
-      } else {
-        // no question API on this host: make the options easy to copy into the terminal
-        const row = el("div", "ask-opts");
-        for (const option of ask.options ?? []) {
-          const b = el("button", "chip copy", option);
-          b.title = t("copyThisAnswer");
-          b.onclick = () => {
-            void copyText(option).then((ok) => {
-              this.actions.set(a.id, { text: t(ok ? "answerCopied" : "copyFailed"), error: !ok });
-              this.cb.touch?.();
-            });
-          };
-          row.append(b);
-        }
-        if (row.children.length) box.append(row);
-        box.append(el("div", "muted-inline", t("noQuestionApi")));
-      }
+      box.append(this.questionBox(a, ask, caps));
     } else if (!caps.control) {
       box.append(el("div", "muted-inline", t("controlsOff", { reason: caps.reason === "read-only viewer" ? t("readOnlyReason") : (caps.reason ?? t("notAvailable")) })));
     }
@@ -772,6 +726,102 @@ export class Panel {
       box.append(note);
     }
     return box;
+  }
+
+  private questionBox(a: Agent, ask: Ask, caps: { control: boolean; question?: boolean; reason?: string }): HTMLElement {
+    const questions: AskQuestion[] = ask.questions?.length
+      ? ask.questions
+      : ask.options?.length
+        ? [{ question: ask.title, options: ask.options.map((label) => ({ label })), multiple: ask.multiple }]
+        : [];
+    const canReply = caps.question === true && !!ask.id && questions.length > 0;
+    const wrap = el("div", "q-list");
+    if (!questions.length) wrap.append(el("div", "ask-q-title", ask.title));
+    const selections: Set<string>[] = [];
+
+    questions.forEach((q, index) => {
+      const key = `${a.id}:${ask.id ?? ""}:${index}`;
+      const selected = this.answers.get(key) ?? new Set<string>();
+      this.answers.set(key, selected);
+      selections.push(selected);
+      const section = el("div", "ask-q");
+      const meta = el("div", "ask-q-meta");
+      if (questions.length > 1) meta.append(el("span", "ask-q-index", t("questionOf", { n: index + 1, total: questions.length })));
+      if (q.header) meta.append(el("span", "opt", q.header));
+      meta.append(el("span", "muted-inline", t(q.multiple ? "chooseMany" : "chooseOne")));
+      section.append(meta, el("div", "ask-q-title", q.question));
+
+      if (canReply) {
+        const cards = el("div", "opt-cards");
+        for (const option of q.options) {
+          const chosen = selected.has(option.label);
+          const b = el("button", "opt-card" + (chosen ? " sel" : ""));
+          b.setAttribute("type", "button");
+          b.setAttribute("aria-pressed", String(chosen));
+          b.append(el("span", "opt-label", option.label));
+          if (option.description) b.append(el("span", "opt-desc", option.description));
+          b.onclick = () => {
+            if (q.multiple) {
+              if (selected.has(option.label)) selected.delete(option.label);
+              else selected.add(option.label);
+            } else {
+              selected.clear();
+              selected.add(option.label);
+            }
+            this.cb.touch?.();
+          };
+          cards.append(b);
+        }
+        section.append(cards);
+        if (q.custom) section.append(el("div", "muted-inline", t("customHint")));
+      } else {
+        for (const option of q.options) {
+          const row = el("div", "opt-copy");
+          const text = el("div", "opt-copy-text");
+          text.append(el("span", "opt-label", option.label));
+          if (option.description) text.append(el("span", "opt-desc", option.description));
+          const copy = el("button", "chip copy", t("copy"));
+          copy.title = t("copyThisAnswer");
+          copy.onclick = () => {
+            void copyText(option.label).then((ok) => {
+              this.actions.set(a.id, { text: t(ok ? "answerCopied" : "copyFailed"), error: !ok });
+              this.cb.touch?.();
+            });
+          };
+          row.append(text, copy);
+          section.append(row);
+        }
+        if (q.custom) section.append(el("div", "muted-inline", t("customHint")));
+      }
+      wrap.append(section);
+    });
+
+    if (canReply) {
+      const btns = el("div", "ask-btns");
+      const send = el("button", "btn ok2", t("sendAnswers"));
+      send.setAttribute("type", "button");
+      const complete = selections.every((selected) => selected.size > 0);
+      send.disabled = !complete;
+      if (!complete) send.title = t("answerAll");
+      send.onclick = () => {
+        if (!selections.every((selected) => selected.size > 0)) return;
+        this.run(a.id, {
+          action: "question",
+          sessionID: a.id,
+          requestID: ask.id!,
+          answers: selections.map((selected) => [...selected]),
+        }, t("answerSent"));
+      };
+      const reject = el("button", "btn no", t("reject"));
+      reject.setAttribute("type", "button");
+      reject.onclick = () => this.run(a.id, { action: "question", sessionID: a.id, requestID: ask.id!, decision: "reject" }, t("rejected"));
+      btns.append(send, reject);
+      wrap.append(btns);
+      if (!complete) wrap.append(el("div", "muted-inline", t("answerAll")));
+    } else {
+      wrap.append(el("div", "muted-inline", t("noQuestionApi")));
+    }
+    return wrap;
   }
 
   private controls(a: Agent): HTMLElement | undefined {
