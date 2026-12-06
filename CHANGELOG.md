@@ -3,7 +3,7 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.4.1] – 2026-12-05
 
 ### Fixed
 
@@ -142,4 +142,5 @@ First public release.
 [0.1.0]: https://github.com/gingerthighs/opencode-pixel-office/releases/tag/v0.1.0
 [0.3.0]: https://github.com/ElRichi-SA/opencode-pixel-office/releases/tag/v0.3.0
 [0.4.0]: https://github.com/ElRichi-SA/opencode-pixel-office/releases/tag/v0.4.0
+[0.4.1]: https://github.com/ElRichi-SA/opencode-pixel-office/releases/tag/v0.4.1
 [0.2.0]: https://github.com/ElRichi-SA/opencode-pixel-office/releases/tag/v0.2.0
