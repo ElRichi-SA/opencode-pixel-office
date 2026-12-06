@@ -243,7 +243,7 @@ const setup = async (ctx: any): Promise<() => Promise<void>> => {
     }
   })();
 
-  void seedV2(ctx, source.seed);
+  void seedV2(ctx, source.seed, source.ingest);
   void loadTeamV2(ctx, inst);
 
   return async () => {
@@ -257,6 +257,30 @@ const setup = async (ctx: any): Promise<() => Promise<void>> => {
     await release(inst);
   };
 };
+
+async function recoverPermissions(ctx: any, sessions: any[], claim: Sink) {
+  if (typeof ctx.permission?.list !== "function") return;
+  await Promise.all(sessions.slice(-30).map(async (session) => {
+    try {
+      const res = await ctx.permission.list({ sessionID: session.id });
+      const list: any[] = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
+      for (const req of list) {
+        if (!req?.id) continue;
+        claim({
+          type: "permission.asked",
+          properties: {
+            sessionID: req.sessionID ?? session.id,
+            id: req.id,
+            permission: req.action ?? req.permission,
+            patterns: req.resources ?? req.patterns,
+          },
+        });
+      }
+    } catch {
+      // older hosts may not expose the list
+    }
+  }));
+}
 
 /** Compacts the host's agent list into what the office renders (name + description + mode). */
 function teamFrom(list: any[]): TeamAgent[] {
@@ -309,13 +333,14 @@ async function createSession(ctx: any, req: Extract<ControlRequest, { action: "p
   return sid;
 }
 
-async function seedV2(ctx: any, ingest: Sink) {
+async function seedV2(ctx: any, ingest: Sink, claim: Sink) {
   try {
     if (typeof ctx.session?.list !== "function") return;
     const res = await ctx.session.list({});
     const list: any[] = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
     sample("session.list[0]", list[0]);
     const now = Date.now();
+    const recent: any[] = [];
     for (const s of list.sort((a, b) => (a.time?.created ?? 0) - (b.time?.created ?? 0))) {
       const updated = s.time?.updated ?? s.time?.created ?? 0;
       const idle = s.time?.idle;
@@ -323,9 +348,12 @@ async function seedV2(ctx: any, ingest: Sink) {
       const running = now - updated < 10 * 60_000 && (idle == null || updated - idle > 5000);
       // roots from the last 2h; children only while they still seem to run
       if (s.parentID ? !running : now - updated > SEED_WINDOW) continue;
+      recent.push(s);
       ingest({ type: "session.updated", properties: { info: { ...s, directory: s.directory ?? s.location?.directory } } });
       if (running) ingest({ type: "session.status", properties: { sessionID: s.id, status: { type: "busy" } } });
     }
+    // pending permissions are not part of the session list; recover them so a reload never hides an ask
+    await recoverPermissions(ctx, recent, claim);
   } catch {
     // seeding is best effort
   }

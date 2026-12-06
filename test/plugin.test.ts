@@ -160,3 +160,38 @@ test("a vanished permission clears the stale ask instead of leaving it waiting",
   assert.equal(agent.waiting, false, "the stale ask is cleared after the host says it is gone");
   assert.equal(agent.ask, undefined);
 });
+
+test("pending permissions are recovered when the office starts", async (t) => {
+  const options = await config(t);
+  let listed = 0;
+  const ctx = {
+    options,
+    event: { subscribe: () => ({ async *[Symbol.asyncIterator]() {} }) },
+    session: {
+      list: async () => [{ id: "s", title: "Recovered", time: { created: Date.now(), updated: Date.now() } }],
+    },
+    permission: {
+      list: async (args: any) => {
+        listed++;
+        assert.equal(args.sessionID, "s");
+        return [{ id: "per_9", sessionID: "s", action: "shell", resources: ["npm test"] }];
+      },
+      reply: async () => {},
+    },
+  };
+  const dispose = await plugin.setup(ctx);
+  t.after(dispose);
+
+  let agent: any;
+  for (let i = 0; i < 20; i++) {
+    const state = JSON.parse((await http(options.port, "/api/state", { headers: { authorization: `Bearer ${options.token}` } })).body);
+    agent = state.agents.find((a: any) => a.id === "s");
+    if (agent?.waiting) break;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  assert.equal(listed, 1);
+  assert.ok(agent);
+  assert.equal(agent.waiting, true);
+  assert.equal(agent.ask?.id, "per_9");
+  assert.equal(agent.ask?.title, "shell");
+});

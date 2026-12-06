@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- **Pending permissions survive restarts and reloads.** Startup seeding now asks the host for pending permissions
+  (`permission.list` per recent session) and re-surfaces them, so a plugin reload cannot hide an approval that is
+  still waiting.
+
 ## [0.4.1] – 2026-12-05
 
 ### Fixed

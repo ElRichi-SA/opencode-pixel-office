@@ -97,7 +97,8 @@ Version `0.4.1` focuses on opencode **2.4.x** (the V2 plugin host), whose event 
 - **Approvals across opencode processes.** A process that only saw a session in the startup listing no longer claims
   its control route; the process that forwards live events takes ownership, so a permission reply reaches the host
   that holds the request. A *Permission request not found* answer clears the stale ask instead of leaving the agent
-  blocked, and control errors are shown cleanly.
+  blocked, and control errors are shown cleanly. Pending permissions are also re-read from the host on startup,
+  so a reload does not hide an approval.
 
 ### Added
 
@@ -114,7 +115,7 @@ Version `0.4.1` focuses on opencode **2.4.x** (the V2 plugin host), whose event 
 - **Tests.** `npm test` now covers the V2 question/permission shapes, agent prompts and routing, the hardened JSON
   endpoints, the team snapshot, both composer paths, the conversation cache/API, notifications, agent styles,
   the order queue, batch approvals, the control log, the rate limit, viewer roles, usage, filters, session
-  actions, i18n, metrics, persisted history and multi-process control routing: **107 unit tests**, plus
+  actions, i18n, metrics, persisted history and multi-process control routing: **108 unit tests**, plus
   **7 Playwright E2E** checks (approvals, queue, conversations,
   viewer, mobile, high contrast, Spanish UI and a visual baseline).
 - **Full conversations.** The agent panel shows every user prompt and the complete replies under
