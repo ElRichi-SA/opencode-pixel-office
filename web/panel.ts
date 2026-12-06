@@ -233,7 +233,12 @@ export class Panel {
       ? room.title
       : new Date(room.createdAt).toLocaleString(localeTag(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
     const countOf = (room: Room) => this.state.roomAgents(room.id).filter((a) => a.status !== "done").length;
-    const dot = (room: Room) => el("span", "dot" + (this.state.roomBusy(room.id) ? " busy" : ""));
+    const dot = (room: Room) => {
+      const busy = this.state.roomBusy(room.id);
+      const node = el("span", "dot" + (busy ? " busy" : ""));
+      node.title = t(busy ? "stateWorking" : "stateIdle");
+      return node;
+    };
 
     const chev = el("span", "chev", "▾");
     chev.setAttribute("aria-hidden", "true");

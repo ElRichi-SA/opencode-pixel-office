@@ -63,8 +63,8 @@ has nothing to do takes a break in the lounge.
 | 🔎 **Search, filters & pins** | Search rooms and agents, filter by waiting/failed/busy, and pin a room so *Follow* stays on it. |
 | 🛠 **Session actions** | Rename a session inline or delete it behind a two-click confirmation. |
 | 👁 **Read-only viewer token** | Share a wall display or phone view that can see everything but cannot approve, stop or send. |
-| 🧭 **Compact session switcher** | Only the current session is shown; a ▾ menu lists the others on desktop and mobile. On mobile the header keeps the logo + switcher and every other control lives in an **Options** section of the same menu. |
-| 🛗 **Mobile floor bar** | Above the office on phones: shows the floor/project and opens the building view; the in-canvas elevator badge is hidden on small screens. |
+| 🧭 **Compact session switcher** | Only the current session is shown; a ▾ menu lists the others on desktop and mobile. A green square marks a working session next to the name and in the menu. On mobile the header keeps the logo + switcher and every other control lives in an **Options** section of the same menu. |
+| 🛗 **Mobile floor bar** | Above the office on phones: the old elevator plate (elevator glyph, floor and project) opens the building view; the in-canvas badge is hidden on small screens. |
 | 🌐 **English & Spanish** | Set `locale` (or `?lang=es`) for the whole UI; canvas art stays as set dressing. |
 | 🎨 **High contrast** | The 🎨 button switches the panel/header to a high-contrast palette and remembers it. |
 | 📈 **Prometheus metrics** | Optional `/metrics` with clients, rooms, agents, waiting, errors, control counters and SSE drops. |

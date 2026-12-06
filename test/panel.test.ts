@@ -406,6 +406,10 @@ test("the session switcher shows the current session and lists the others", asyn
     ],
     agents: [], now, history: [], historyTruncated: false,
   });
+  state.agents.set("busy", {
+    id: "busy", roomId: "r1", name: "build", title: "", status: "busy", waiting: false,
+    files: [], edits: 0, todos: [], tokens: 0, cost: 0, createdAt: now, updatedAt: now, lastActivityAt: now,
+  });
   let picked: string | undefined;
   const panel = new Panel(state, {
     selectRoom: (id) => { picked = id; }, select: () => {}, control: async () => {},
@@ -416,8 +420,11 @@ test("the session switcher shows the current session and lists the others", asyn
   const current = elements.get("session-current")!;
   assert.match(current.textContent, /First room/);
   assert.doesNotMatch(current.textContent, /Second room/);
+  assert.ok(descendants(current).some((node) => node.className.includes("dot") && node.className.includes("busy")), "current session shows the working square");
   const list = elements.get("session-list")!;
   assert.equal(list.children.length, 2);
+  const first = list.children.find((node) => node.textContent.includes("First room"))!;
+  assert.ok(descendants(first).some((node) => node.className.includes("dot") && node.className.includes("busy")), "busy session is marked in the menu");
   const second = list.children.find((node) => node.textContent.includes("Second room"))!;
   assert.ok(second);
   second.onclick!();

@@ -8,12 +8,12 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - **Compact session switcher.** The header shows only the current session; a ▾ menu lists the others on desktop and
-  mobile, with the active room, project and agent count.
+  mobile, with the active room, project, agent count and a green working square in both places.
 - **Mobile options menu.** The mobile header keeps only the logo and session switcher; alerts, contrast, building,
   search, filter, pin, threads/timeline/follow/all and the connection state live in an **Options** section of the
   session menu.
-- **Mobile floor bar.** Above the office on phones, showing the floor/project and opening the building view; the
-  in-canvas elevator badge is hidden on small screens.
+- **Mobile floor bar.** Above the office on phones, restoring the old elevator plate (glyph, floor and project)
+  and opening the building view; the in-canvas elevator badge is hidden on small screens.
 - **Complete question prompts.** `question.asked` now keeps every question, its header, `multiple`/`custom` flags
   and every option description. The panel renders each option once with its description, shows all questions, and
   keeps **Send answers** disabled until every question is answered; answers are sent in question order. Hosts

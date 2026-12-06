@@ -50,6 +50,8 @@ test.describe("mobile", () => {
 
     const floor = page.locator("#floor");
     await expect(floor).toBeVisible();
+    await expect(floor).toContainText("Floor 1");
+    await expect(floor.locator(".floor-elev")).toBeVisible();
     const floorBox = await floor.boundingBox();
     const stageBox = await page.locator("#stage").boundingBox();
     expect(floorBox?.y ?? Infinity).toBeLessThan(stageBox?.y ?? 0);
@@ -62,6 +64,7 @@ test("the session switcher shows the current session and switches from the menu"
   await page.goto("/?token=ctl");
   const current = page.locator("#session-current");
   await expect(current).toContainText("Sprint E2E");
+  await expect(current.locator(".dot")).toHaveClass(/busy/);
   await expect(page.locator(".session-menu")).toBeHidden();
   await current.click();
   await expect(page.locator(".session-menu")).toBeVisible();

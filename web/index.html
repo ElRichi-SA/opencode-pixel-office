@@ -66,7 +66,8 @@
       .session-menu-head { padding: 8px 12px 4px; color: var(--accent); text-transform: uppercase; letter-spacing: 1px; font-size: 12px; }
       .session-item { display: flex; align-items: center; gap: 7px; width: 100%; text-align: left; background: none; border: 0; color: var(--text); font: inherit; padding: 7px 12px; cursor: pointer; }
       .session-item:hover, .session-item[aria-checked="true"] { background: var(--panel-2); }
-      .session-item .dot { width: 8px; height: 8px; background: #868e96; flex: none; }
+      .session-current .dot, .session-item .dot { width: 8px; height: 8px; background: #868e96; flex: none; }
+      .session-current .dot.busy, .session-item .dot.busy { background: #51cf66; animation: blink 1.2s steps(2) infinite; }
       .session-item .s-proj { color: var(--muted); white-space: nowrap; }
       .session-item .s-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
       .session-item .s-count { margin-left: auto; background: #0f0c17; color: var(--muted); padding: 0 5px; font-size: 12px; }
@@ -75,9 +76,13 @@
       .session-options .opts label { justify-content: flex-start; }
       .session-options .opts .hsearch, .session-options .opts .hfilter { width: 100%; }
       .opts-slot { display: contents; }
-      .floor-bar { display: none; width: 100%; align-items: center; gap: 8px; background: var(--panel-2); color: var(--text); border: 0; border-bottom: 2px solid var(--line); font: inherit; padding: 7px 12px; cursor: pointer; text-align: left; }
-      .floor-bar .elev { color: var(--accent); }
-      .floor-bar .floor-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .floor-bar { display: none; align-items: center; gap: 6px; align-self: flex-start; margin: 6px 8px 0; padding: 3px 8px 3px 6px; background: rgba(16, 13, 24, 0.85); color: var(--text); border: 0; border-bottom: 1px solid var(--line-hi); font: 12px var(--font); cursor: pointer; text-align: left; }
+      .floor-bar .floor-label { max-width: 72vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .floor-elev { position: relative; display: inline-block; width: 14px; height: 14px; background: #adb5bd; flex: none; }
+      .floor-elev::before, .floor-elev::after { content: ""; position: absolute; top: 1px; bottom: 1px; background: #495057; }
+      .floor-elev::before { left: 1px; width: 6px; }
+      .floor-elev::after { right: 0; width: 5px; }
+      .floor-light { position: absolute; top: -2px; left: 6px; width: 2px; height: 2px; background: #ffd43b; }
       .floor-bar[aria-pressed="true"] { color: var(--accent); }
       .tab {
         display: flex; align-items: center; gap: 7px; max-width: 280px; flex: none;
@@ -289,7 +294,7 @@
           transition-duration: 0.01ms !important;
           scroll-behavior: auto !important;
         }
-        .tab.busy .dot, .conn.bad, .btn.armed { animation: none !important; }
+        .tab.busy .dot, .conn.bad, .btn.armed, .session-current .dot.busy, .session-item .dot.busy { animation: none !important; }
       }
       @media (max-width: 860px) {
         body { display: block; height: auto; min-height: 100%; overflow: auto; }
@@ -299,7 +304,7 @@
         .session-current { min-height: 38px; }
         .session-menu { position: fixed; left: 8px; right: 8px; top: var(--menu-top, 64px); max-width: none; max-height: calc(100dvh - var(--menu-top, 64px) - 8px); }
         .opts-slot { display: none; }
-        .floor-bar:not([hidden]) { display: flex; }
+        .floor-bar:not([hidden]) { display: inline-flex; }
         main { display: block; }
         #left { display: block; }
         #stage { aspect-ratio: 4 / 3; max-height: 52vh; }
@@ -362,7 +367,7 @@
     </header>
     <main>
       <div id="left">
-        <button id="floor" class="floor-bar" type="button" hidden aria-pressed="false"><span class="elev" aria-hidden="true">▥</span> <span id="floor-label" class="floor-label"></span></button>
+        <button id="floor" class="floor-bar" type="button" hidden aria-pressed="false"><span class="floor-elev" aria-hidden="true"><span class="floor-light"></span></span><span id="floor-label" class="floor-label"></span></button>
         <div id="stage"><canvas id="office" role="img" aria-label="Pixel office: agents at their desks" data-i18n-aria="canvasAria"></canvas></div>
         <div id="timeline" aria-label="Timeline"></div>
       </div>
