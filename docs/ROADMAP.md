@@ -1,6 +1,6 @@
 # Roadmap — implementation plan for the fork
 
-Status: active · applies to `0.4.1` (opencode 2.4.x V2 host) · owner: ElRichi-SA
+Status: active · applies to `0.4.2` (opencode 2.4.x V2 host) · owner: ElRichi-SA
 
 This plan lists what could be added to `opencode-pixel-office` next, ordered by user value against effort.
 It assumes the constraints of the current design, which should not regress:

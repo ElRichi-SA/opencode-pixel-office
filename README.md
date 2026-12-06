@@ -14,7 +14,7 @@ has nothing to do takes a break in the lounge.
 
 [![CI](https://github.com/ElRichi-SA/opencode-pixel-office/actions/workflows/ci.yml/badge.svg)](https://github.com/ElRichi-SA/opencode-pixel-office/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/ElRichi-SA/opencode-pixel-office)](https://github.com/ElRichi-SA/opencode-pixel-office/releases)
-![Version](https://img.shields.io/badge/version-0.4.1-ffd43b)
+![Version](https://img.shields.io/badge/version-0.4.2-ffd43b)
 ![opencode](https://img.shields.io/badge/opencode-1.x%20%7C%202.x-ffd43b)
 ![oh-my-opencode](https://img.shields.io/badge/oh--my--opencode-slim%20%26%20classic-7048e8)
 ![Node](https://img.shields.io/badge/build-node%20%E2%89%A5%2022.18-339933?logo=node.js&logoColor=white)
@@ -75,7 +75,7 @@ has nothing to do takes a break in the lounge.
 ## 🍴 Changes in this fork
 
 Fork of [`gingerthighs/opencode-pixel-office`](https://github.com/gingerthighs/opencode-pixel-office) at `v0.1.0`.
-Version `0.4.1` focuses on opencode **2.4.x** (the V2 plugin host), whose event names and APIs differ from the
+Version `0.4.2` focuses on opencode **2.4.x** (the V2 plugin host), whose event names and APIs differ from the
 1.x events the original adapter expected.
 
 ### Fixed
