@@ -3,7 +3,7 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.5.0] – 2026-12-05
 
 ### Added
 
@@ -24,11 +24,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
-- **Finished subagents keep their usage.** Archiving a done agent now preserves a token/cost baseline, and the
-  Usage panel merges live agents with the retained history (live wins, no double counting), and the persisted
-  history now keeps token/cost totals so a restart does not lose finished subagent usage. Live sessions also
-  restore their cumulative `session.list` usage at startup. The totals no longer
-  drop to the orchestrator when children finish, and a revived agent adds new usage to its previous total.
+- **Finished subagents keep their usage.** Archiving a done agent preserves a token/cost baseline; the Usage panel
+  merges live agents with the retained history (live wins, no double counting); persisted history keeps token/cost
+  totals; and live sessions restore their cumulative `session.list` usage at startup. Totals no longer drop to the
+  orchestrator when children finish, and a revived agent adds new usage to its previous total.
 - An archived history entry is unarchived when a timestamped live session event arrives, and persisted history now
   ignores records whose id is not an opencode session (`ses_…`), keeping test data out of the real file.
 
@@ -181,8 +180,9 @@ First public release.
   strict CSP, embedded font, opt-in debug sampling.
 
 [0.1.0]: https://github.com/gingerthighs/opencode-pixel-office/releases/tag/v0.1.0
+[0.2.0]: https://github.com/ElRichi-SA/opencode-pixel-office/releases/tag/v0.2.0
 [0.3.0]: https://github.com/ElRichi-SA/opencode-pixel-office/releases/tag/v0.3.0
 [0.4.0]: https://github.com/ElRichi-SA/opencode-pixel-office/releases/tag/v0.4.0
 [0.4.1]: https://github.com/ElRichi-SA/opencode-pixel-office/releases/tag/v0.4.1
 [0.4.2]: https://github.com/ElRichi-SA/opencode-pixel-office/releases/tag/v0.4.2
-[0.2.0]: https://github.com/ElRichi-SA/opencode-pixel-office/releases/tag/v0.2.0
+[0.5.0]: https://github.com/ElRichi-SA/opencode-pixel-office/releases/tag/v0.5.0
