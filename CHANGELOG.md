@@ -24,12 +24,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Finished subagents keep their usage.** Archiving a done agent now preserves a token/cost baseline, and the
+  Usage panel merges live agents with the retained history (live wins, no double counting), and the persisted
+  history now keeps token/cost totals so a restart does not lose finished subagent usage. Live sessions also
+  restore their cumulative `session.list` usage at startup. The totals no longer
+  drop to the orchestrator when children finish, and a revived agent adds new usage to its previous total.
 - An archived history entry is unarchived when a timestamped live session event arrives, and persisted history now
   ignores records whose id is not an opencode session (`ses_…`), keeping test data out of the real file.
 
 ### Changed
 
-- The test suite now covers 112 unit cases and 10 Playwright E2E checks.
+- The test suite now covers 115 unit cases and 10 Playwright E2E checks.
 
 ## [0.4.2] – 2026-12-05
 

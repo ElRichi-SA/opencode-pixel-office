@@ -19,6 +19,14 @@ export interface UsageSummary {
   rows: UsageRow[];
 }
 
+/** Live agents win over their retained history record; finished subagents still count. */
+export function usageAgents(agents: Iterable<Agent>, history: Iterable<{ agent: Agent }>): Agent[] {
+  const byId = new Map<string, Agent>();
+  for (const record of history) byId.set(record.agent.id, record.agent);
+  for (const agent of agents) byId.set(agent.id, agent);
+  return [...byId.values()];
+}
+
 export function usageSummary(agents: Iterable<Agent>, roomId?: string): UsageSummary {
   let tokens = 0;
   let cost = 0;
@@ -53,8 +61,9 @@ export class Usage {
   }
 
   render(state: ClientState, roomId?: string) {
-    const room = usageSummary(state.agents.values(), roomId);
-    const all = usageSummary(state.agents.values());
+    const agents = usageAgents(state.agents.values(), state.history.values());
+    const room = usageSummary(agents, roomId);
+    const all = usageSummary(agents);
     this.total.textContent = `${tokens(room.tokens)} · ${money(room.cost)}`;
     const parts: HTMLElement[] = [];
     const stats = el("div", "usage-stats");

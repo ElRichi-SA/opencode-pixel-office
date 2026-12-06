@@ -12,7 +12,7 @@ function record(id: string, start: number, end: number, name = id): StoredActivi
   return {
     id, name, title: "Task", roomId: "r", roomTitle: "Room", roomDirectory: "/work",
     firstObservedAt: start, intervals: [{ state: "working", start, end }],
-    outcome: "completed", archived: true, updatedAt: end,
+    outcome: "completed", archived: true, updatedAt: end, tokens: 120, cost: 0.01,
   };
 }
 
@@ -41,6 +41,8 @@ test("history saves atomically with mode 600 and loads the last record per agent
   assert.equal(loaded.length, 1);
   assert.equal(loaded[0].name, "new");
   assert.equal(loaded[0].intervals[0].end, now - 900_000);
+  assert.equal(loaded[0].tokens, 120);
+  assert.equal(loaded[0].cost, 0.01);
 });
 
 test("history drops invalid intervals and caps the file", (t) => {

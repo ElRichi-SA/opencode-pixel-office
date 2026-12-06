@@ -48,6 +48,8 @@ export function cleanRecord(raw: any, now = Date.now()): StoredActivity | undefi
     outcome: str(raw.outcome),
     archived: raw.archived !== false,
     updatedAt: updated,
+    tokens: num(raw.tokens) ?? 0,
+    cost: num(raw.cost) ?? 0,
   };
 }
 

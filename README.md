@@ -59,7 +59,7 @@ has nothing to do takes a break in the lounge.
 | 🔔 **Alerts** | Browser notifications for approvals, questions and failures (and stuck agents), plus a pending-count tab title. Optional chime; one click to enable. |
 | ❓ **Full questions** | Every question, option and description is shown once; answers are sent in order and **Send answers** stays disabled until every question is answered. Hosts without a question API offer copy actions. |
 | 📥 **Queued orders & control log** | See the prompts the host has accepted but not delivered, stop a run and send the next order in one click, approve all pending permissions, and inspect every control the UI sent. |
-| 📊 **Usage & budget** | Tokens and cost for the current room and all rooms, with an optional USD budget warning. |
+| 📊 **Usage & budget** | Tokens and cost for the current room and all rooms, including recently finished subagents from the retained history, with an optional USD budget warning. |
 | 🔎 **Search, filters & pins** | Search rooms and agents, filter by waiting/failed/busy, and pin a room so *Follow* stays on it. |
 | 🛠 **Session actions** | Rename a session inline or delete it behind a two-click confirmation. |
 | 👁 **Read-only viewer token** | Share a wall display or phone view that can see everything but cannot approve, stop or send. |
@@ -124,7 +124,7 @@ Version `0.4.2` focuses on opencode **2.4.x** (the V2 plugin host), whose event 
   endpoints, the team snapshot, both composer paths, the conversation cache/API, notifications, agent styles,
   the order queue, batch approvals, the control log, the rate limit, viewer roles, usage, filters, session
   actions, i18n, metrics, persisted history, multi-process control routing and the full question UI:
-  **112 unit tests**, plus **10 Playwright E2E** checks (approvals, queue, conversations,
+  **115 unit tests**, plus **10 Playwright E2E** checks (approvals, queue, conversations,
   viewer, mobile, high contrast, Spanish UI and a visual baseline).
 - **Full conversations.** The agent panel shows every user prompt and the complete replies under
   *Conversation* (`GET /api/transcript`), with the final answer marked. The live snapshot stays small and the store
@@ -142,7 +142,7 @@ Version `0.4.2` focuses on opencode **2.4.x** (the V2 plugin host), whose event 
   unused fictional staff step aside when a zone is full.
 
 - **Persisted activity history.** The timeline survives restarts: closed intervals (agent/room titles, folders,
-  states and timestamps only) are mirrored to a mode-600 file, capped at 7 days / 10 MB, and loaded on the next
+  states, timestamps and token/cost totals only) are mirrored to a mode-600 file, capped at 7 days / 10 MB, and loaded on the next
   start. Titles are chosen by opencode and can echo your prompt.
   Disable it with `persistHistory: false`. Prompts, commands and tool data are never written.
 - **Usage, filters, pins and session actions.** Per-room/all-room token and cost totals with an
@@ -372,7 +372,8 @@ details.
 History is kept **for two hours in memory** (up to 1,000 finished sessions and 10,000 intervals, oldest first out;
 the UI marks truncated history). It is also mirrored to
 `~/.local/share/opencode/pixel-office/history.jsonl` so a restart keeps the timeline within that window. Only agent
-names/titles, room titles/folders, states and timestamps are written – **never prompts, commands or tool data**.
+names/titles, room titles/folders, states, timestamps and token/cost totals are written – **never prompts,
+commands or tool data**.
 Session titles are assigned by opencode and can echo your prompt, so they appear as titles; disable persistence if
 that matters.
 The file is mode `600`, keeps up to 7 days / 10 MB, and persistence can be disabled with
@@ -415,7 +416,9 @@ on the second) in the detail header. Deleting a root session removes its room; a
 ### Usage and budget
 
 The **Usage** section shows tokens and cost for the current room, the same totals for all rooms, and the top agents
-by cost. Set `"budget": 1.5` in `pixel-office.json` (USD) to get an *exceeded* warning; it is informational only.
+by cost. Finished subagents stay in the totals through the two-hour history, so a completed child no longer makes
+the panel fall back to the orchestrator's usage. Live sessions also restore their cumulative usage from opencode's
+session listing at startup, so a reload does not reset the totals to zero. Set `"budget": 1.5` in `pixel-office.json` (USD) to get an *exceeded* warning; it is informational only.
 
 ### Conversation
 

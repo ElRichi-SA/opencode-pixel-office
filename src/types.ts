@@ -189,6 +189,9 @@ export interface StoredActivity {
   outcome?: string;
   archived: boolean;
   updatedAt: number;
+  /** token/cost totals retained for the usage panel */
+  tokens?: number;
+  cost?: number;
 }
 
 export interface Snapshot {

@@ -351,6 +351,23 @@ async function seedV2(ctx: any, ingest: Sink, claim: Sink) {
       recent.push(s);
       ingest({ type: "session.updated", properties: { info: { ...s, directory: s.directory ?? s.location?.directory } } });
       if (running) ingest({ type: "session.status", properties: { sessionID: s.id, status: { type: "busy" } } });
+      // session.list carries the cumulative usage; seed it so a reload does not reset the Usage panel to zero
+      const used = isRec(s.tokens) ? Number(s.tokens.input ?? 0) + Number(s.tokens.output ?? 0) + Number(s.tokens.reasoning ?? 0) : 0;
+      if (used > 0) {
+        ingest({
+          type: "message.updated",
+          properties: {
+            info: {
+              id: `v2-usage:${s.id}`,
+              sessionID: s.id,
+              role: "assistant",
+              modelID: s.model?.id ?? s.modelID,
+              cost: Number(s.cost ?? 0),
+              tokens: { input: Number(s.tokens.input ?? 0), output: Number(s.tokens.output ?? 0), reasoning: Number(s.tokens.reasoning ?? 0) },
+            },
+          },
+        });
+      }
     }
     // pending permissions are not part of the session list; recover them so a reload never hides an ask
     await recoverPermissions(ctx, recent, claim);

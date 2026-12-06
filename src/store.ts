@@ -41,6 +41,9 @@ interface Entry {
   lastEmit: number;
   todoSummary: string;
   msgs: Map<string, { tokens: number; cost: number }>;
+  /** totals from messages cleared when the agent was archived; new messages add to this base */
+  baseTokens: number;
+  baseCost: number;
   seen: Set<string>;
   /** callID → file path, remembered from running tool events (completion events may lack input) */
   toolPaths: Map<string, string>;
@@ -275,6 +278,9 @@ export class Store {
       const a = e.agent;
       if (!e.archived && a.status === "done" && a.doneAt !== undefined && now - a.doneAt > DONE_TTL) {
         e.archived = true;
+        // keep the total without retaining one entry per message while archived
+        e.baseTokens = a.tokens;
+        e.baseCost = a.cost;
         e.msgs.clear();
         e.seen.clear();
         e.toolPaths.clear();
@@ -372,6 +378,8 @@ export class Store {
         lastEmit: 0,
         todoSummary: "",
         msgs: new Map(),
+        baseTokens: 0,
+        baseCost: 0,
         seen: new Set(),
         toolPaths: new Map(),
         tx: [],
@@ -557,8 +565,8 @@ export class Store {
       const t = info.tokens;
       const tokens = t ? (t.input ?? 0) + (t.output ?? 0) + (t.reasoning ?? 0) : 0;
       e.msgs.set(info.id, { tokens, cost: info.cost ?? 0 });
-      let tt = 0;
-      let cc = 0;
+      let tt = e.baseTokens;
+      let cc = e.baseCost;
       for (const m of e.msgs.values()) {
         tt += m.tokens;
         cc += m.cost;
@@ -723,6 +731,8 @@ export class Store {
         outcome: e.agent.outcome,
         archived: e.archived,
         updatedAt: e.agent.lastActivityAt,
+        tokens: e.agent.tokens,
+        cost: e.agent.cost,
       });
     }
     return out;
@@ -759,8 +769,8 @@ export class Store {
             files: [],
             edits: 0,
             todos: [],
-            tokens: 0,
-            cost: 0,
+            tokens: r.tokens ?? 0,
+            cost: r.cost ?? 0,
             createdAt: r.firstObservedAt,
             updatedAt: r.updatedAt,
             doneAt: last,
@@ -774,6 +784,8 @@ export class Store {
           lastEmit: 0,
           todoSummary: "",
           msgs: new Map(),
+          baseTokens: r.tokens ?? 0,
+          baseCost: r.cost ?? 0,
           seen: new Set(),
           toolPaths: new Map(),
           tx: [],

@@ -201,3 +201,31 @@ test("pending permissions are recovered when the office starts", async (t) => {
   assert.equal(agent.ask?.id, "per_9");
   assert.equal(agent.ask?.title, "shell");
 });
+
+test("seeded sessions restore their cumulative usage from session.list", async (t) => {
+  const options = await config(t);
+  const ctx = {
+    options,
+    event: { subscribe: () => ({ async *[Symbol.asyncIterator]() {} }) },
+    session: {
+      list: async () => [{
+        id: "s", title: "Usage", time: { created: Date.now(), updated: Date.now() },
+        model: { id: "test-model" }, cost: 0.02, tokens: { input: 1000, output: 200, reasoning: 50 },
+      }],
+    },
+    permission: { list: async () => [] },
+  };
+  const dispose = await plugin.setup(ctx);
+  t.after(dispose);
+  let agent: any;
+  for (let i = 0; i < 20; i++) {
+    const state = JSON.parse((await http(options.port, "/api/state", { headers: { authorization: `Bearer ${options.token}` } })).body);
+    agent = state.agents.find((a: any) => a.id === "s");
+    if (agent?.tokens) break;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  assert.ok(agent);
+  assert.equal(agent.tokens, 1250);
+  assert.equal(agent.cost, 0.02);
+  assert.equal(agent.model, "test-model");
+});

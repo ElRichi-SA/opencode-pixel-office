@@ -221,12 +221,15 @@ test("activity export/import restores the timeline without prompts", () => {
   const { store, ev, advance } = setup();
   ev("session.created", { info: { id: "s", title: "Persisted task", directory: "/work/app" } });
   ev("session.status", { sessionID: "s", status: { type: "busy" } });
+  ev("message.updated", { info: { id: "m1", sessionID: "s", role: "assistant", tokens: { input: 100, output: 20, reasoning: 0 }, cost: 0.01 } });
   advance(1000);
   ev("session.idle", { sessionID: "s" });
   const exported = store.exportActivity();
   assert.equal(exported.length, 1);
   assert.equal(exported[0].roomTitle, "Persisted task");
   assert.ok(exported[0].intervals.every((i) => i.end !== undefined));
+  assert.equal(exported[0].tokens, 120);
+  assert.equal(exported[0].cost, 0.01);
   assert.equal(JSON.stringify(exported).includes("feed"), false);
   assert.equal(JSON.stringify(exported).includes("text"), false);
 
@@ -236,6 +239,8 @@ test("activity export/import restores the timeline without prompts", () => {
   assert.equal(snapshot.history.length, 1);
   assert.equal(snapshot.history[0].agent.id, "s");
   assert.equal(snapshot.history[0].agent.title, "Persisted task");
+  assert.equal(snapshot.history[0].agent.tokens, 120);
+  assert.equal(snapshot.history[0].agent.cost, 0.01);
   assert.equal(snapshot.rooms[0].directory, "/work/app");
   assert.equal(snapshot.agents.length, 0, "restored history stays archived");
 });
@@ -268,4 +273,24 @@ test("a live session event unarchives an imported history record", () => {
   assert.equal(agent.status, "idle");
   assert.equal(agent.title, "Live again");
   assert.equal(restored.snapshot().agents.length, 1);
+});
+
+test("archiving a finished subagent keeps its usage and later messages add to the total", () => {
+  const { store, ev, advance, tick } = setup();
+  ev("session.created", { info: { id: "root" } });
+  ev("session.created", { info: { id: "child", parentID: "root" } });
+  ev("session.status", { sessionID: "child", status: { type: "busy" } });
+  ev("message.updated", { info: { id: "m1", sessionID: "child", role: "assistant", tokens: { input: 100, output: 20, reasoning: 5 }, cost: 0.01 } });
+  assert.equal(store.agent("child")?.tokens, 125);
+  ev("session.idle", { sessionID: "child" });
+  advance(DONE_TTL + 1);
+  tick();
+  assert.equal(store.agent("child"), undefined, "finished subagent leaves the live canvas");
+  const record = store.snapshot().history.find((h) => h.agent.id === "child");
+  assert.equal(record?.agent.tokens, 125, "history keeps the usage");
+
+  ev("session.updated", { info: { id: "child", time: { updated: 1_000_000 } } });
+  assert.equal(store.agent("child")?.tokens, 125, "reviving keeps the previous total");
+  ev("message.updated", { info: { id: "m2", sessionID: "child", role: "assistant", tokens: { input: 10, output: 0, reasoning: 0 }, cost: 0.001 } });
+  assert.equal(store.agent("child")?.tokens, 135, "new usage adds to the archived baseline");
 });
